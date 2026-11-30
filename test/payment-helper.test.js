@@ -28,7 +28,7 @@ test('Zalo tạo request giữ transport params, pipe ký key1 và identity lega
   assert.equal(url,'https://zalo.example.invalid/checkout');
   assert.equal(request[0],'https://zalo.example.invalid/v2/create'); assert.equal(request[1],null);
   const order=request[2].params;
-  assert.match(order.app_trans_id,/^\d{6}_\d{1,6}$/); assert.equal(order.app_user,`${phone}-${id}`); assert.equal(order.amount,100000);
+  assert.match(order.app_trans_id,/^\d{6}_[a-f0-9]{24}$/); assert.equal(order.app_user,`${phone}-${id}`); assert.equal(order.amount,100000);
   assert.equal(order.item,'[{}]'); assert.equal(order.bank_code,'');
   assert.equal(order.callback_url,'https://shop.example.invalid/order/payment-zalopay-result');
   assert.equal(JSON.parse(order.embed_data).redirecturl,'https://shop.example.invalid/order/success?orderId=x&return=payment');
@@ -52,19 +52,26 @@ test('Zalo helper giữ appUser generic cho consumer topup trong interface',asyn
   assert.equal(url,'https://zalo.example.invalid/checkout'); assert.equal(appUser,`topup-${id}`);
   assert.equal(helper.verifyCallback(callback({app_user:`topup-${id}`})).valid,true);
 });
-test('Zalo controller giữ nguyên mô tả tiếng Việt khi tạo payment',async t=> {
+test('Zalo tour and topup explicitly request every supported method without changing redirect, callback or MAC',async()=> {
+  configure();process.env.ZALOPAY_APPID='554';process.env.DOMAIN_CALLBACK='https://callback.example.invalid';
+  for(const args of [
+    {appUser:`${phone}-${id}`,callbackPath:'/order/payment-zalopay-result',redirectUrl:'https://shop.example.invalid/order/processing?orderId='+id},
+    {appUser:`topup-${id}`,callbackPath:'/card-api/topup-zalopay-result',redirectUrl:'https://shop.example.invalid/account/card/return'}
+  ]) {
+    let request;
+    axios.post=async(url,body,options)=>{request=options.params;return {data:{return_code:1,order_url:'https://zalo.example.invalid/checkout'}};};
+    assert.equal(await require('../helpers/zalopay.helper').createOrder({...args,amount:100000,description:'Payment method regression',expireSeconds:900}),'https://zalo.example.invalid/checkout');
+    assert.equal(request.app_id,'554');assert.equal(request.bank_code,'');
+    assert.deepEqual(JSON.parse(request.embed_data),{redirecturl:args.redirectUrl,preferred_payment_method:[]});
+    assert.equal(request.callback_url,'https://callback.example.invalid'+args.callbackPath);assert.equal(request.expire_duration_seconds,900);
+    assert.equal(request.mac,hmac([554,request.app_trans_id,args.appUser,100000,request.app_time,request.embed_data,request.item].join('|'),'fixture-request'));
+  }
+});
+test('Zalo transport giữ nguyên mô tả tiếng Việt khi tạo payment',async t=> {
   configure(); let description; const redirects=[];
-  const Order=require('../models/order.model');
-  // Unit chỉ thay DB read và HTTP ra ngoài, giữ controller cùng helper ký thật.
-  const customerId='507f1f77bcf86cd799439012';
-  t.mock.method(Order,'findOne',async filter=>{
-    assert.equal(filter.customerId,customerId);
-    return {id,phone,total:100000,orderCode:'OD1'};
-  });
+  // Controller tạo attempt thật trong Mongo transaction; xem sandbox-payments integration.
   axios.post=async(url,body,options)=>{description=options.params.description;return {data:{return_code:1,order_url:'https://zalo.example.invalid/checkout'}};};
-  const request={customer:{_id:customerId},query:{orderId:id}};
-  const response={set(key,value){assert.equal(key,'Cache-Control');assert.equal(value,'no-store');},redirect:url=>redirects.push(url)};
-  await require('../controllers/client/order.controller').paymentZaloPay(request,response);
+  redirects.push(await require('../helpers/zalopay.helper').createOrder({appUser:`${phone}-${id}`,amount:100000,description:'Thanh toán đơn hàng OD1',redirectUrl:'https://shop.example.invalid/order/processing',callbackPath:'/order/payment-zalopay-result'}));
   assert.deepEqual(redirects,['https://zalo.example.invalid/checkout']);
   assert.equal(description,'Thanh toán đơn hàng OD1');
 });
@@ -73,6 +80,23 @@ test('Zalo callback kiểm MAC trên raw data trước parse và không đòi st
   assert.equal(helper.verifyCallback(body).valid,true); assert.equal(helper.verifyCallback(body).data.amount,100000);
   const spaced={...body,data:body.data.replace('{','{ ')}; assert.equal(helper.verifyCallback(spaced).valid,false);
   spaced.mac=hmac(spaced.data,process.env.ZALOPAY_KEY2); assert.equal(helper.verifyCallback(spaced).valid,true);
+});
+test('Zalo merchant switch accepts correctly paired old callbacks and refuses mixed app/key signatures',()=>{
+  configure();Object.assign(process.env,{ZALOPAY_PREVIOUS_APPID:'554',ZALOPAY_PREVIOUS_KEY1:'old-request',ZALOPAY_PREVIOUS_KEY2:'old-callback'});
+  const helper=require('../helpers/zalopay.helper');
+  const old=callback({app_id:554});old.mac=hmac(old.data,'old-callback');
+  assert.equal(helper.verifyCallback(old).valid,true);
+  assert.equal(helper.verifyCallback(callback()).valid,true);
+  assert.equal(helper.verifyCallback(callback({app_id:554})).valid,false);
+  const mixed=callback();mixed.mac=hmac(mixed.data,'old-callback');assert.equal(helper.verifyCallback(mixed).valid,false);
+  delete process.env.ZALOPAY_PREVIOUS_KEY2;assert.equal(helper.verifyCallback(old).valid,false);
+});
+test('a retained merchant callback with an unknown reference cannot enter legacy settlement for new targets',async t=>{
+  configure();Object.assign(process.env,{ZALOPAY_PREVIOUS_APPID:'554',ZALOPAY_PREVIOUS_KEY1:'old-request',ZALOPAY_PREVIOUS_KEY2:'old-callback'});
+  const body=callback({app_id:554,app_trans_id:'261130_unknownold'});body.mac=hmac(body.data,'old-callback');
+  t.mock.method(require('../models/payment-attempt.model'),'findOne',async()=>null);
+  t.mock.method(require('../models/order.model'),'findOne',()=>{throw new Error('Retained merchant entered legacy target lookup');});
+  const result=await require('../helpers/gateway-payment.helper').zaloCallback(body,undefined,'order');assert.equal(result.return_code,-1);
 });
 test('Zalo callback từ chối hash/config sai, malformed và duplicate-param object/array',()=> {
   configure(); const helper=require('../helpers/zalopay.helper'); const body=callback();

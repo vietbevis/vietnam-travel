@@ -2,6 +2,8 @@ const router=require('express').Router();
 const controller=require('../../controllers/client/card-api.controller');
 const customerAuth=require('../../middlewares/client/customer-auth.middleware');
 router.use((req,res,next)=>{res.set('Cache-Control','no-store');next();});
+router.post('/topup-zalopay-result',controller.topupZaloPayResult);
+router.get('/topup-vnpay-result',controller.topupVnpayResult);
 router.use(customerAuth.optional);
 router.post('/login/challenge',controller.loginChallenge);
 router.post('/login/verify',controller.loginVerify);
@@ -12,9 +14,6 @@ router.post('/sync/confirm',controller.syncConfirm);
 router.post('/sync/receipt',controller.receipt);
 router.post('/pay/prepare',controller.payPrepare);
 router.post('/topup',controller.topupPost);
-// Callback/return của cổng thanh toán, tách khỏi /order/* để không va chạm với thanh toán đơn hàng.
-router.post('/topup-zalopay-result',controller.topupZaloPayResult);
-router.get('/topup-vnpay-result',controller.topupVnpayResult);
 router.post('/op/sign',controller.sign);
 router.post('/op/confirm',controller.confirm);
 router.use(controller.errorHandler);

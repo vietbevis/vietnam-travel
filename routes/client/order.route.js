@@ -9,6 +9,7 @@ router.post('/create', asyncRoute(orderController.createPost))
 
 router.get('/success', asyncRoute(orderController.success))
 router.get('/processing', asyncRoute(orderController.processing))
+router.get('/payment-status', asyncRoute(orderController.paymentStatus))
 
 router.get('/payment-card', asyncRoute(orderController.paymentCard))
 

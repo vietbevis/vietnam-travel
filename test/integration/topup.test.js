@@ -29,6 +29,7 @@ before(async()=> {
   app.set('trust proxy',true);
   app.use(express.json());
   app.use(cookies());
+  app.use('/payment',require('../../routes/client/payment.route'));
   app.use('/card-api',require('../../routes/client/card-api.route'));
   app.use('/order',require('../../middlewares/client/customer-auth.middleware').optional,require('../../routes/client/order.route'));
   server=app.listen(0,'127.0.0.1');
@@ -62,10 +63,11 @@ async function get(url) {
   const r=await fetch(base+url,{redirect:'manual'});
   return{status:r.status,location:r.headers.get('location')};
 }
+async function ipn(query) {const r=await fetch(base+'/payment/vnpay/ipn?'+query);return {status:r.status,...await r.json()};}
 const txRef=()=>crypto.randomBytes(8).toString('hex').toUpperCase();
 const makeTx=(extra={})=>Tx.create({txRef:txRef(),cardId,type:'credit',source:'zalopay',amount:100000,status:'awaiting-payment',createdBy:A.id,...extra});
 function zaloBody(tx,extra={},appUser='topup-'+tx.id) {
-  const data=JSON.stringify({app_id:1234,app_trans_id:'261110_123456',app_user:appUser,amount:tx.amount,...extra});
+  const data=JSON.stringify({app_id:1234,app_trans_id:zaloCalls.find(row=>row.app_user==='topup-'+tx.id)?.app_trans_id || '261110_'+tx.txRef,app_user:appUser,amount:tx.amount,...extra});
   return{type:1,data,mac:crypto.createHmac('sha256',process.env.ZALOPAY_KEY2).update(data).digest('hex')};
 }
 function vnpQuery(tx,extra={}) {
@@ -92,7 +94,7 @@ it('concurrent expired callbacks reserve available wallet capacity only once',as
   const rows=await Promise.all([makeTx({amount:1000000}),makeTx({amount:1000000,source:'vnpay'})]);
   for(const tx of rows)await backdate(tx,30);
   await E.expireStaleTopups(cardId);
-  await Promise.all([post('/card-api/topup-zalopay-result',zaloBody(rows[0]),null),get('/card-api/topup-vnpay-result?'+vnpQuery(rows[1]))]);
+  await Promise.all([post('/card-api/topup-zalopay-result',zaloBody(rows[0]),null),ipn(vnpQuery(rows[1]))]);
   assert.equal(await Tx.countDocuments({status:'pending-card'}),1);
   assert.equal(await Tx.countDocuments({status:'reconciliation'}),1);
 });
@@ -100,7 +102,7 @@ it('fresh callback on an unavailable card records money for reconciliation',asyn
   for(const change of [{status:'locked'},{status:'revoked',isCurrent:false},{isCurrent:false}]) {
     await Tx.deleteMany({});await Card.updateOne({cardId},{$set:{status:'active',isCurrent:true,...change}});
     const tx=await makeTx({source:'vnpay'});
-    assert.equal((await get('/card-api/topup-vnpay-result?'+vnpQuery(tx))).location,'/account/card/return');
+    assert.equal((await ipn(vnpQuery(tx))).RspCode,'00');
     const stored=await Tx.findById(tx.id).lean();
     assert.equal(stored.status,'reconciliation');assert.ok(stored.paymentReceivedAt);
     assert.equal(stored.reconciliationReason,'card-unavailable');
@@ -160,6 +162,7 @@ it('topup zalopay creates awaiting-payment credit on the caller card with topup-
   assert.deepEqual([tx.cardId,tx.type,tx.source,tx.amount,tx.status,tx.createdBy],[cardId,'credit','zalopay',100000,'awaiting-payment',A.id]);
   assert.equal(zaloCalls[0].app_user,'topup-'+tx._id);
   assert.equal(zaloCalls[0].amount,100000);
+  assert.deepEqual(JSON.parse(zaloCalls[0].embed_data).preferred_payment_method,[]);assert.equal(zaloCalls[0].bank_code,'');
   assert.equal(zaloCalls[0].callback_url,'https://shop.example.invalid/card-api/topup-zalopay-result');
   assert.equal(JSON.parse(zaloCalls[0].embed_data).redirecturl,'https://shop.example.invalid/account/card/return');
   assert.ok(await CardLog.findOne({action:'card-topup-prepare',result:'success'}));
@@ -243,9 +246,9 @@ it('gateway failure retains its identity for a possible late successful callback
     const r=await post('/card-api/topup',{amount:100000,method:'zalopay'});
     assert.equal(r.code,'error');
     const tx=await Tx.findOne();
-    assert.deepEqual([tx.status,tx.failReason],['failed','gateway']);
+    assert.deepEqual([tx.status,tx.failReason],['awaiting-payment',undefined]);
     assert.equal((await post('/card-api/topup-zalopay-result',zaloBody(tx),null)).return_code,1);
-    assert.equal(await status(tx),'reconciliation');
+    assert.equal(await status(tx),'pending-card');
   } finally {
     axios.post=async(url,body,options)=>{zaloCalls.push(options.params);return{data:{return_code:1,order_url:'https://zalo.example.invalid/checkout'}};};
   }
@@ -279,25 +282,25 @@ it('order zalopay callback cannot settle a topup and topup tx is not an order',a
   assert.notEqual(r.return_code,1);
   assert.equal(await status(tx),'awaiting-payment');
 });
-it('vnpay return credits once; F5 redirects again without a second credit',async()=> {
+it('vnpay IPN queues credit once and retries are acknowledged',async()=> {
   const tx=await makeTx({source:'vnpay'});
   const query=vnpQuery(tx);
-  const first=await get('/card-api/topup-vnpay-result?'+query);
-  assert.equal(first.status,302);assert.equal(first.location,'/account/card/return');
+  const first=await ipn(query);
+  assert.equal(first.status,200);assert.equal(first.RspCode,'00');
   assert.equal(await status(tx),'pending-card');
-  const second=await get('/card-api/topup-vnpay-result?'+query);
-  assert.equal(second.location,'/account/card/return');
+  const second=await ipn(query);
+  assert.equal(second.RspCode,'02');
   assert.equal(await Tx.countDocuments({status:'pending-card'}),1);
   assert.equal((await Tx.findById(tx.id)).signedOpId,undefined);
 });
-it('vnpay return rejects bad hash, failed payment, wrong amount, wrong merchant, wrong source and unknown tx',async()=> {
+it('vnpay IPN rejects invalid identity and never credits a failed payment',async()=> {
   const tx=await makeTx({source:'vnpay'}),zl=await makeTx({source:'zalopay'});
   const tampered=vnpQuery(tx).replace('vnp_Amount=','vnp_Amount=1');
   const unknown={...tx.toObject(),txRef:txRef()};
   const urls=[tampered,vnpQuery(tx,{vnp_ResponseCode:'24'}),vnpQuery(tx,{vnp_TransactionStatus:'02'}),vnpQuery(tx,{vnp_Amount:String((tx.amount+1)*100)}),vnpQuery(tx,{vnp_TmnCode:'OTHER'}),vnpQuery(tx,{vnp_Amount:'12345'}),vnpQuery(zl),vnpQuery(unknown),'vnp_TxnRef='+tx.txRef,''];
   for(const query of urls) {
-    const r=await get('/card-api/topup-vnpay-result?'+query);
-    assert.equal(r.status,302);assert.equal(r.location,'/account/card/return');
+    const r=await ipn(query);
+    assert.equal(r.status,200);assert.ok(!['00','02'].includes(r.RspCode) || query.includes('vnp_ResponseCode=24') || query.includes('vnp_TransactionStatus=02'));
   }
   // Return ký hợp lệ nhưng báo thất bại thì đóng khoản chờ; các lỗi còn lại không đổi gì.
   assert.equal(await status(tx),'failed');assert.equal(await status(zl),'awaiting-payment');
@@ -329,12 +332,12 @@ it('gateway requests carry a 15 minute expiry for top-up only',async()=> {
 });
 it('verified VNPay failure closes the tx and a later success records reconciliation without credit',async()=> {
   const tx=await makeTx({source:'vnpay'});
-  const r=await get('/card-api/topup-vnpay-result?'+vnpQuery(tx,{vnp_ResponseCode:'24'}));
-  assert.equal(r.location,'/account/card/return');
+  const r=await ipn(vnpQuery(tx,{vnp_ResponseCode:'24'}));
+  assert.equal(r.RspCode,'00');
   const stored=await Tx.findById(tx.id).lean();
   assert.deepEqual([stored.status,stored.failReason],['failed','gateway']);
-  const later=await get('/card-api/topup-vnpay-result?'+vnpQuery(tx));
-  assert.equal(later.location,'/account/card/return');
+  const later=await ipn(vnpQuery(tx));
+  assert.equal(later.RspCode,'00');
   assert.equal(await status(tx),'reconciliation');
   assert.ok((await Tx.findById(tx.id)).paymentReceivedAt);
 });
@@ -358,7 +361,7 @@ it('late paid callback for an expired tx is honoured once when the card is activ
   assert.equal((await post('/card-api/topup-zalopay-result',body,null)).return_code,1);
   assert.equal(await Tx.countDocuments({status:'pending-card'}),1);
   const vn=await makeTx({source:'vnpay'});await backdate(vn,30);await E.expireStaleTopups(cardId);
-  assert.equal((await get('/card-api/topup-vnpay-result?'+vnpQuery(vn))).location,'/account/card/return');
+  assert.equal((await ipn(vnpQuery(vn))).RspCode,'00');
   assert.equal(await status(vn),'pending-card');
 });
 it('late paid callback after card is no longer active or current records one durable reconciliation',async()=> {
@@ -388,14 +391,14 @@ it('every callback and return rejection writes a failure CardLog without secrets
   await post('/card-api/topup-zalopay-result',zaloBody(tx,{amount:tx.amount+1}),null);
   await post('/card-api/topup-zalopay-result',zaloBody(tx,{},'topup-'+new (require('mongoose').Types.ObjectId)()),null);
   await post('/card-api/topup-zalopay-result',zaloBody(tx,{},'0901111111-'+tx.id),null);
-  await get('/card-api/topup-vnpay-result?'+vnpQuery(vn).replace('vnp_Amount=','vnp_Amount=1'));
-  await get('/card-api/topup-vnpay-result?'+vnpQuery(vn,{vnp_TmnCode:'OTHER'}));
-  await get('/card-api/topup-vnpay-result?'+vnpQuery({...vn.toObject(),txRef:txRef()}));
-  await get('/card-api/topup-vnpay-result?'+vnpQuery(vn,{vnp_ResponseCode:'24'}));
+  await ipn(vnpQuery(vn).replace('vnp_Amount=','vnp_Amount=1'));
+  await ipn(vnpQuery(vn,{vnp_TmnCode:'OTHER'}));
+  await ipn(vnpQuery({...vn.toObject(),txRef:txRef()}));
+  await ipn(vnpQuery(vn,{vnp_ResponseCode:'24'}));
   const entries=await logs();
-  assert.equal(entries.length,8);
+  assert.equal(entries.length,7);
   assert.ok(entries.every(e=>e.detail.reason&&!JSON.stringify(e).includes('fixture-')&&!JSON.stringify(e).includes(bad.mac)));
-  assert.ok(entries.some(e=>e.detail.txRef===vn.txRef&&e.detail.amount===vn.amount));
+  assert.ok(entries.some(e=>e.detail.source==='vnpay'));
 });
 
 it('a repeated callback for a paid top-up later moved to a replacement card or refunded is acknowledged without crediting again',async()=> {
@@ -406,9 +409,14 @@ it('a repeated callback for a paid top-up later moved to a replacement card or r
     await Tx.updateOne({_id:tx._id},{$set:{status:'failed',failReason}});
     assert.equal((await post('/card-api/topup-zalopay-result',zaloBody(tx),null)).return_code,1);
     const vn=await makeTx({source:'vnpay'});
-    assert.equal((await get('/card-api/topup-vnpay-result?'+vnpQuery(vn))).location,'/account/card/return');
+    assert.equal((await ipn(vnpQuery(vn))).RspCode,'00');
     await Tx.updateOne({_id:vn._id},{$set:{status:'failed',failReason}});
-    assert.equal((await get('/card-api/topup-vnpay-result?'+vnpQuery(vn))).location,'/account/card/return');
+    assert.equal((await ipn(vnpQuery(vn))).RspCode,'02');
     assert.equal(await Tx.countDocuments({status:{$ne:'failed'}}),0);
   }
+});
+
+it('topup Return always navigates to website and never changes payment state',async()=> {
+  const tx=await makeTx({source:'vnpay'});
+  for(let i=0;i<2;i++){const r=await get('/card-api/topup-vnpay-result?'+vnpQuery(tx));assert.equal(r.location,'https://shop.example.invalid/account/card/return');assert.equal(await status(tx),'awaiting-payment');}
 });

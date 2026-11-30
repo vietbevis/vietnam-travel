@@ -3,7 +3,8 @@ extends ../layouts/default.pug
 block main
   main.card-account.card-narrow
     .container
-      .card-panel.card-focus(data-payment-processing)
+      - const watchZalo = gatewayName === 'ZaloPay' && statusOnly && orderId
+      .card-panel.card-focus(data-payment-processing data-zalopay-status=watchZalo ? '/order/payment-status?orderId=' + orderId : undefined data-order-id=watchZalo ? orderId : undefined)
         .card-focus-icon(aria-hidden="true")
           i.fa-solid.fa-arrows-rotate
         if returnOnly
@@ -14,7 +15,10 @@ block main
             p.card-hint Mở đơn hàng từ phiên đã dùng để đặt tour.
         else
           if statusOnly
-            h1.card-page-title Chưa ghi nhận thanh toán
+            if watchZalo
+              h1.card-page-title Đang chờ xác nhận thanh toán
+            else
+              h1.card-page-title Chưa ghi nhận thanh toán
           else
             h1.card-page-title Đang kiểm tra thanh toán
             p.card-hint Chúng tôi đã nhận thông tin từ cổng thanh toán và đang đối chiếu đơn hàng.
@@ -25,7 +29,11 @@ block main
           if gatewayName
             p Cổng thanh toán: #{gatewayName}
           p.card-hint Nếu đã thanh toán, hãy kiểm tra trạng thái hoặc liên hệ hỗ trợ trước khi thanh toán lại.
+          if watchZalo
+            p.card-hint(data-payment-status-hint aria-live="polite") Trang sẽ tự cập nhật khi có xác nhận. Việc kiểm tra có thể mất vài phút; không cần thanh toán lại.
         .card-actions
           if continueUrl
             a.card-btn(href=continueUrl)= returnKind === 'topup' ? 'Về thẻ của tôi' : statusOnly ? 'Xem đơn hàng' : 'Mở đơn hàng'
           a.card-btn.card-btn-outline(href="/") Về trang chủ
+      if watchZalo
+        script(src="/assets/js/zalopay-status.js" defer)

@@ -9,6 +9,7 @@ const schema = new mongoose.Schema({
   status: { type: String, required: true, enum: ['awaiting-payment', 'pending-card', 'sent', 'done', 'failed', 'reconciliation'], default: 'pending-card' },
   // Tiền cổng đã thu nhưng chưa được phép ghi ví: giữ nghĩa vụ trên giao dịch gốc, không tự hoàn/chuyển tiền.
   paymentReceivedAt: Date,
+  gatewayReference: { type: String, maxlength: 100 },
   // Thời điểm server nhận và áp dụng biên nhận chip trong transaction.
   completedAt: Date,
   reconciliationReason: { type: String, enum: ['wallet-cap', 'card-unavailable', 'gateway-conflict'] },

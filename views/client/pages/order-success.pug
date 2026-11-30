@@ -2,9 +2,10 @@ extends ../layouts/default.pug
 include ../mixins/bank-transfer.pug
 
 block main
+  - const watchZalo = orderDetail.paymentMethod === 'zalopay' && orderDetail.paymentStatus === 'unpaid' && orderDetail.status !== 'cancel'
   .container
     .section-11(style="padding-top: 20px;")
-      .inner-wrap
+      .inner-wrap(data-zalopay-status=watchZalo ? '/order/payment-status?orderId=' + orderDetail.id : undefined data-order-id=watchZalo ? orderDetail.id : undefined)
         h4 Cảm ơn quý khách đã đặt tour! Chúng tôi sẽ liên hệ lại với quý khách trong thời gian sớm nhất.
         .inner-head
           .inner-title Thông tin đơn hàng
@@ -14,6 +15,8 @@ block main
         p Ghi chú: #{orderDetail.note}
         p Phương thức thanh toán: #{orderDetail.paymentMethodName}
         p Trạng thái thanh toán: #{orderDetail.paymentStatusName}
+        if watchZalo
+          p.card-hint(data-payment-status-hint aria-live="polite") Đang chờ xác nhận ZaloPay. Trang sẽ tự cập nhật trong vài phút; nếu đã trả tiền, không thanh toán lại.
         p Trạng thái đơn hàng: #{orderDetail.statusName}
         if orderDetail.walletHoldReleasedAt
           p.card-alert.card-alert-warning Thời gian giữ chỗ đã hết và số chỗ đã được trả lại. Bạn có thể bắt đầu đơn mới từ giỏ hàng.
@@ -81,3 +84,5 @@ block main
         if orderDetail.paymentStatus === "unpaid" && orderDetail.status !== "cancel" && ["card", "vnpay", "zalopay"].includes(orderDetail.paymentMethod)
           p
             a(href=`/order/payment-${orderDetail.paymentMethod}?orderId=${orderDetail.id}`) Tiếp tục thanh toán
+  if watchZalo
+    script(src="/assets/js/zalopay-status.js" defer)

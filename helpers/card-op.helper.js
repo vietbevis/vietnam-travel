@@ -699,7 +699,7 @@ const TOPUP_EXPIRE_MINUTES=15;
 const TOPUP_STALE_MS=(TOPUP_EXPIRE_MINUTES+5)*60000;
 // Ghi nhận tiền đã thu đúng một lần. Khoá Card chung với nạp/ký/xác nhận/thu hồi trước khi kiểm hạn mức.
 // Khoản không thể ghi thẻ được giữ thành nghĩa vụ đối soát, không làm mất tiền và không vượt trần ví.
-async function markTopupPaid(txId,source,req) {
+async function markTopupPaid(txId,source,req,gatewayReference) {
   if(!mongoose.isValidObjectId(txId)||!['zalopay','vnpay'].includes(source))
     return false;
   const base={_id:txId,type:'credit',source};
@@ -722,6 +722,7 @@ async function markTopupPaid(txId,source,req) {
       if(require('./wallet-rule.helper').checkOnlineTopup({balance:card.balance,pendingSum:pending?.sum||0,amount:tx.amount})) reason='wallet-cap';
     }
     const update={$set:{status:reason?'reconciliation':'pending-card',paymentReceivedAt:new Date()},$unset:{failReason:1}};
+    if(typeof gatewayReference==='string' && gatewayReference.length<=100)update.$set.gatewayReference=gatewayReference;
     if(reason)update.$set.reconciliationReason=reason;
     await Tx.updateOne({_id:tx._id},update,{session,runValidators:true});
     await log.write({action:reason?'card-topup-reconciliation':'card-topup-paid',cardId:tx.cardId,actorType:'system',result:reason?'fail':'success',detail:{txRef:tx.txRef,amount:tx.amount,source,...(reason?{reason}:{})},req},{session});

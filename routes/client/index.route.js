@@ -11,6 +11,8 @@ const settingMiddleware = require("../../middlewares/client/setting.middleware")
 const categoryMiddleware = require("../../middlewares/client/category.middleware");
 const { asyncRoute } = require('../../middlewares/http-route.middleware');
 
+router.use('/payment', require('./payment.route'));
+router.post('/order/payment-zalopay-result', require('../../controllers/client/payment.controller').zalo('order'));
 router.use('/card-api', require('./card-api.route'));
 router.use(require('../../middlewares/client/customer-auth.middleware').optional);
 function loadPageLocals(middleware, presentationOnly = false) {

@@ -502,98 +502,18 @@ module.exports.topupPost=customerHandler(customerValidation.topup,'card-topup-pr
   finally {
     await session.endSession();
   }
-  const redirectUrl=body.method==='zalopay'?await topupZaloPay(tx):topupVnpay(tx,req);
-  if(!redirectUrl) {
-    // Timeout không chứng minh cổng chưa nhận lệnh. Giữ identity để callback đến muộn còn đối soát được.
-    await E.markTopupFailed(tx._id,body.method);
-    throw refused('GATEWAY_UNAVAILABLE','Không thể kết nối cổng thanh toán, vui lòng thử lại sau.');
-  }
+  const gateway = require('../../helpers/gateway-payment.helper');
+  const attempt = await gateway.prepareTopup(tx);
+  const redirectUrl = await gateway.paymentUrl(attempt,req,`Nạp ví thẻ ${tx.txRef}`);
+  if(!redirectUrl) throw refused('GATEWAY_UNAVAILABLE','Chưa nhận được kết quả từ cổng. Vui lòng kiểm tra lại lịch sử nạp ví; hệ thống sẽ tự đối soát.');
   await cardLog.write({action:'card-topup-prepare',cardId:req.card.cardId,actorType:'customer',actorId:customerId,result:'success',detail:{txRef:tx.txRef,amount:tx.amount,method:body.method},req});
   res.json({code:'success',message:'Đã tạo yêu cầu nạp ví.',redirectUrl});
 },true);
-// Ghi nhật ký khi khoản nạp chuyển sang chờ ghi thẻ (chỉ lần chuyển đầu tiên).
-// Mọi từ chối/thất bại của callback hoặc return đều có dấu vết; chỉ ghi lý do, txRef, số tiền (không ghi chữ ký).
-const topupFailLog=(req,source,reason,tx,extra={})=>cardLog.write({action:'card-topup-callback',cardId:tx?.cardId,actorType:'system',result:'fail',detail:{source,reason,...(tx?{txRef:tx.txRef,amount:tx.amount}:{}),...extra},req});
-const PAID_STATES=['pending-card','sent','done','reconciliation'];
-// Đã thu tiền: đang/đã ghi thẻ, đã ký chờ biên nhận, hoặc đã chuyển sang thẻ cấp lại/hoàn tiền mặt khi thu hồi.
-const PAID_MATCH=[{status:{$in:PAID_STATES}},{status:'failed',signedOpId:{$exists:true}},{status:'failed',failReason:{$in:['moved','refunded']}}];
-// Tiền đã thu nhưng khoản nạp đã đóng (hết hạn) và thẻ không còn nhận được: cần nhân viên đối soát.
-const topupManual=(req,source,tx)=>topupFailLog(req,source,'cần đối soát thủ công',tx);
-module.exports.topupZaloPayResult=async(req,res)=> {
-  let tx;
-  try {
-    const verified=zalopayHelper.verifyCallback(req.body);
-    if(!verified.valid) {
-      await topupFailLog(req,'zalopay','chữ ký hoặc dữ liệu callback không hợp lệ');
-      return res.json({return_code:-1,return_message:'mac not equal'});
-    }
-    const match=/^topup-([a-fA-F0-9]{24})$/.exec(verified.data.app_user);
-    if(!match) {
-      await topupFailLog(req,'zalopay','app_user không phải khoản nạp ví',undefined,{amount:verified.data.amount});
-      return res.json({return_code:-1,return_message:'invalid payment'});
-    }
-    const identity={_id:match[1],type:'credit',source:'zalopay',amount:verified.data.amount};
-    tx=await Tx.findOne(identity).lean();
-    if(!tx||!['awaiting-payment','failed',...PAID_STATES].includes(tx.status)) {
-      await topupFailLog(req,'zalopay','không tìm thấy khoản nạp khớp hoặc trạng thái không hợp lệ',undefined,{txId:match[1],amount:verified.data.amount});
-      return res.json({return_code:-1,return_message:'invalid payment'});
-    }
-    const changed=await E.markTopupPaid(tx._id,'zalopay',req);
-    // Callback lặp chỉ được ACK khi cùng identity/amount đã ở trạng thái đã thanh toán.
-    if(!changed&&!await Tx.exists({...identity,$or:PAID_MATCH})) {
-      if(tx.status==='failed'&&tx.failReason==='expired')
-        await topupManual(req,'zalopay',tx);
-      else
-        await topupFailLog(req,'zalopay','khoản nạp đã đóng, không cộng tiền',tx);
-      return res.json({return_code:-1,return_message:'invalid payment'});
-    }
-    return res.json({return_code:1,return_message:'success'});
-  }
-  catch {
-    await topupFailLog(req,'zalopay','lỗi xử lý callback',tx);
-    return res.json({return_code:0,return_message:'processing failed'});
-  }
-};
+module.exports.topupZaloPayResult=require('./payment.controller').zalo('topup');
 module.exports.topupVnpayResult=async(req,res)=> {
-  let tx;
-  try {
-    const verified=vnpayHelper.verifyReturn(req.query);
-    const rawAmount=req.query.vnp_Amount;
-    if(!verified.valid) {
-      await topupFailLog(req,'vnpay','chữ ký return không hợp lệ');
-      return res.redirect(TOPUP_RETURN_PATH);
-    }
-    const scaled=typeof rawAmount==='string'&&/^[1-9][0-9]*$/.test(rawAmount)?Number(rawAmount):NaN;
-    if(!process.env.VNPAY_CODE||req.query.vnp_TmnCode!==process.env.VNPAY_CODE||!/^[a-fA-F0-9]{16}$/.test(verified.txnRef)||!Number.isSafeInteger(scaled)||scaled%100!==0) {
-      await topupFailLog(req,'vnpay','merchant, mã tham chiếu hoặc số tiền không hợp lệ');
-      return res.redirect(TOPUP_RETURN_PATH);
-    }
-    const identity={txRef:verified.txnRef.toUpperCase(),type:'credit',source:'vnpay',amount:scaled/100};
-    tx=await Tx.findOne(identity).lean();
-    if(!tx||!['awaiting-payment','failed',...PAID_STATES].includes(tx.status)) {
-      await topupFailLog(req,'vnpay','không tìm thấy khoản nạp khớp hoặc trạng thái không hợp lệ',undefined,{txRef:identity.txRef,amount:identity.amount});
-      return res.redirect(TOPUP_RETURN_PATH);
-    }
-    if(!verified.success) {
-      // Cổng báo thất bại (đã ký): đóng khoản chờ; nếu sau đó báo success thì giữ nghĩa vụ đối soát.
-      await E.markTopupFailed(tx._id,'vnpay');
-      await topupFailLog(req,'vnpay','thanh toán không thành công',tx,{responseCode:String(req.query.vnp_ResponseCode||'')});
-      return res.redirect(TOPUP_RETURN_PATH);
-    }
-    const changed=await E.markTopupPaid(tx._id,'vnpay',req);
-    if(!changed&&!await Tx.exists({...identity,$or:PAID_MATCH})) {
-      if(tx.status==='failed'&&tx.failReason==='expired')
-        await topupManual(req,'vnpay',tx);
-      else
-        await topupFailLog(req,'vnpay','khoản nạp đã đóng, không cộng tiền',tx);
-      return res.redirect(TOPUP_RETURN_PATH);
-    }
-    return res.redirect(TOPUP_RETURN_PATH);
-  }
-  catch {
-    await topupFailLog(req,'vnpay','lỗi xử lý return',tx);
-    return res.redirect(TOPUP_RETURN_PATH);
-  }
+  res.set('Cache-Control','no-store');
+  res.set('Referrer-Policy','no-referrer');
+  return res.redirect(require('../../helpers/payment-config.helper').origin('DOMAIN_WEBSITE')+TOPUP_RETURN_PATH);
 };
 // Mount trực tiếp tại app để bắt cả lỗi parser xảy ra trước router con.
 module.exports.errorHandler=(error,req,res,next)=> {

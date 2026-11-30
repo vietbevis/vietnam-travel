@@ -59,7 +59,7 @@ app.use(flash());
 // Branding is presentation data, independent of gateway callbacks and JSON APIs.
 app.use((req, res, next) => {
   if (!['GET', 'HEAD'].includes(req.method) || req.accepts(['html', 'json']) !== 'html' ||
-      req.path === '/order/payment-vnpay-result' || /^\/(?:card-api|socket\.io|assets|admin\/assets)(?:\/|$)/.test(req.path)) return next();
+      req.path === '/order/payment-vnpay-result' || /^\/(?:payment|card-api|socket\.io|assets|admin\/assets)(?:\/|$)/.test(req.path)) return next();
   return websiteInfo(req, res, next);
 });
 
@@ -81,7 +81,9 @@ server.listen(port, () => {
 databaseReady.then(async () => {
   if (require('mongoose').connection.readyState !== 1) return;
   await notifications.initialize(); notifications.start();
+  await require('./models/payment-attempt.model').init();
+  require('./helpers/gateway-payment.helper').start();
 }).catch(() => console.error('Chưa khởi động được hàng đợi thông báo Admin.'));
-function stopNotifications() { notifications.stop(); server.close(); }
+function stopNotifications() { notifications.stop(); require('./helpers/gateway-payment.helper').stop(); server.close(); }
 process.once('SIGTERM', stopNotifications);
 process.once('SIGINT', stopNotifications);

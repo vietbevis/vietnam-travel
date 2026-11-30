@@ -24,6 +24,8 @@ before(async()=> {
 beforeEach(async()=>{if(db.enabled) await db.reset();});
 after(async()=>{axios.post=originalPost;if(db.enabled) await db.close(); for(const key of Object.keys(process.env)) if(!(key in savedEnv)) delete process.env[key]; Object.assign(process.env,savedEnv);});
 const payment=()=>require('../../helpers/order-payment.helper');
+const gateway=()=>require('../../helpers/gateway-payment.helper');
+async function ipn(order,extra={}) { const res={set(){},json(body){this.body=body;}};await require('../../controllers/client/payment.controller').vnpIpn({query:vnpQuery(order,extra)},res);return res.body; }
 async function makeOrder(extra={}) {return Order.create({orderCode:'FIXTURE',phone:'0901234567',total:100000,paymentMethod:'zalopay',paymentStatus:'unpaid',status:'initial',deleted:false,items:[{name:'Tour thử',ticketStatus:'none'},{ticketStatus:'written'},{ticketStatus:'used'}],...extra});}
 async function customer(extra={}) {return Customer.create({email:'fixture@example.invalid',totalSpent:200000,...extra});}
 async function makeGuestOrder(extra={}) {
@@ -34,7 +36,27 @@ async function makeGuestOrder(extra={}) {
 }
 function pageResponse() {return {set(){},redirects:[],renders:[],statusCode:200,status(code){this.statusCode=code;return this;},redirect(url){this.redirects.push(url);},render(view,data){this.renders.push({view,data});}};}
 function response() {return {set(){},redirects:[],jsons:[],redirect(url){this.redirects.push(url);},json(data){this.jsons.push(data);},render(){assert.fail('Không được render view success không tồn tại');}};}
-function zaloBody(order,extra={}) {const data=JSON.stringify({app_id:1234,app_trans_id:'261110_123456',app_user:`${order.phone}-${order.id}`,amount:order.total,...extra});return {type:1,data,mac:crypto.createHmac('sha256',process.env.ZALOPAY_KEY2).update(data).digest('hex')};}
+integration('Zalo status reads the current owned order after reconciliation without querying or writing money',async()=> {
+  const {order,req}=await makeGuestOrder();
+  const headers={},res={set(k,v){headers[k]=v;},status(n){this.statusCode=n;return this;},json(body){this.body=body;return this;}};
+  await controller.paymentStatus(req,res);
+  assert.equal(headers['Cache-Control'],'no-store');
+  assert.deepEqual(res.body,{code:'success',orderId:order.id,paymentStatus:'unpaid',orderStatus:'initial'});
+  await payment().markOrderPaid({_id:order.id},'zalopay');
+  await controller.paymentStatus(req,res);
+  assert.equal(res.body.paymentStatus,'paid');
+  assert.equal(await require('../../models/payment-attempt.model').countDocuments({}),0);
+  assert.equal((await Order.findById(order.id)).paidAmount,100000);
+});
+integration('Zalo status never exposes another guest or customer order and excludes VNPay',async()=> {
+  const {order,req}=await makeGuestOrder(),foreign=await makeGuestOrder();
+  const linked=await customer(),member=await makeOrder({customerId:linked.id});
+  const vnp=await makeGuestOrder({paymentMethod:'vnpay'});
+  const requests=[{...req,cookies:{}},{...foreign.req,query:{orderId:order.id}},{...req,query:{orderId:member.id}},{...req,query:{orderId:vnp.order.id}}, {...req,query:{orderId:'invalid'}},{...req,customer:{_id:new mongoose.Types.ObjectId()},query:{orderId:member.id}}];
+  for(const input of requests){const res={set(){},status(n){this.statusCode=n;return this;},json(body){this.body=body;return this;}};await controller.paymentStatus(input,res);assert.equal(res.statusCode,404);assert.deepEqual(res.body,{code:'error'});}
+  const res={set(){},json(body){this.body=body;}};await controller.paymentStatus({...req,customer:{_id:linked.id},query:{orderId:member.id}},res);assert.equal(res.body.paymentStatus,'unpaid');
+});
+function zaloBody(order,extra={}) {const data=JSON.stringify({app_id:1234,app_trans_id:'261110_'+order.id,app_user:`${order.phone}-${order.id}`,amount:order.total,...extra});return {type:1,data,mac:crypto.createHmac('sha256',process.env.ZALOPAY_KEY2).update(data).digest('hex')};}
 function vnpQuery(order,extra={}) {
   const query={vnp_TmnCode:'FIXTURE01',vnp_TxnRef:`${order.id}-1794272400000`,vnp_Amount:String(order.total*100),vnp_ResponseCode:'00',vnp_TransactionStatus:'00',...extra};
   const raw=Object.keys(query).sort().map(key=>`${encodeURIComponent(key)}=${encodeURIComponent(query[key]).replace(/%20/g,'+')}`).join('&');
@@ -132,48 +154,26 @@ integration('Zalo callback kiểm amount/phone/ref/app/method và trạng thái 
   const order=await makeOrder();
   for(const extra of [{amount:100001},{app_user:`0999999999-${order.id}`},{app_user:`${order.phone}-${order.id}-extra`},{app_user:`topup-${order.id}`},{app_trans_id:'bad'},{app_id:9999},{return_code:-1}]) {const res=response(); await controller.paymentZaloPayResultPost({body:zaloBody(order,extra)},res); assert.notEqual(res.jsons[0].return_code,1); await assertUnpaid(order);}
   const malformed=zaloBody(order); malformed.mac='g'.repeat(64); const res=response(); await controller.paymentZaloPayResultPost({body:malformed},res); assert.notEqual(res.jsons[0].return_code,1); await assertUnpaid(order);
-  for(const extra of [{deleted:true},{status:'cancel'},{paymentMethod:'vnpay'}]) {const target=await makeOrder(extra); const output=response();await controller.paymentZaloPayResultPost({body:zaloBody(target)},output);assert.notEqual(output.jsons[0].return_code,1);await assertUnpaid(target);}
+  for(const extra of [{deleted:true},{status:'cancel'},{paymentMethod:'vnpay'}]) {const target=await makeOrder(extra); const output=response();await controller.paymentZaloPayResultPost({body:zaloBody(target)},output);assert.equal(output.jsons[0].return_code,extra.paymentMethod? -1:1);await assertUnpaid(target);}
 });
-integration('VNPay signed return và duplicate dùng success URL không có điện thoại cùng một spend',async()=> {
-  const owner=replica?await customer():null; const order=await makeOrder({paymentMethod:'vnpay',...(owner?{customerId:owner.id}:{})});
-  for(let i=0;i<2;i++) {const res=response(); await controller.paymentVNPayResult({query:vnpQuery(order)},res); assert.deepEqual(res.redirects,[`https://shop.example.invalid/order/success?orderId=${order.id}&return=payment`]);}
-  assert.equal((await Order.findById(order.id)).paymentStatus,'paid'); if(owner) assert.equal((await Customer.findById(owner.id)).totalSpent,300000);
+integration('VNPay Return only navigates; signed IPN and retries settle once',async()=> {
+  const owner=await customer(),order=await makeOrder({customerId:owner.id,paymentMethod:'vnpay'});
+  for(let i=0;i<2;i++) {const res=response();await controller.paymentVNPayResult({query:vnpQuery(order)},res);assert.deepEqual(res.redirects,[`https://shop.example.invalid/order/processing?orderId=${order.id}&return=resume`]);await assertUnpaid(order);}
+  assert.equal((await ipn(order)).RspCode,'00');assert.equal((await ipn(order)).RspCode,'02');
+  assert.equal((await Order.findById(order.id)).paymentStatus,'paid');assert.equal((await Customer.findById(owner.id)).totalSpent,300000);
 });
-integration('VNPay reject signed wrong amount/TmnCode/ref/status và query orderId không chọn target',async()=> {
-  const order=await makeOrder({paymentMethod:'vnpay'}); const other=await makeOrder({paymentMethod:'vnpay'});
-  for(const extra of [{vnp_Amount:'10000001'},{vnp_TmnCode:'WRONG'},{vnp_TxnRef:`${order.id}-bad`},{vnp_TxnRef:'bad'},{orderId:other.id,vnp_Amount:'1'}]) {const res=response(); await controller.paymentVNPayResult({query:vnpQuery(order,extra)},res); assert.deepEqual(res.redirects,['/']); await assertUnpaid(order); await assertUnpaid(other);}
-  for(const extra of [{vnp_ResponseCode:'01'},{vnp_TransactionStatus:'01'}]) {
-    const res=response();
-    await controller.paymentVNPayResult({query:vnpQuery(order,extra)},res);
-    assert.deepEqual(res.redirects,[`https://shop.example.invalid/order/success?orderId=${order.id}&return=payment`]);
-    await assertUnpaid(order);
-  }
-  // M2: số tiền khác đơn nhưng VNPay đã ký thành công (đã thu tiền): không ghi nhận, hiện trang đang xử lý để đối soát.
-  {const res=pageResponse(); await controller.paymentVNPayResult({query:vnpQuery(order,{vnp_Amount:'20000000'})},res); assert.deepEqual(res.redirects,[]); assert.equal(res.renders[0].view,'client/pages/order-payment-processing'); await assertUnpaid(order); await assertUnpaid(other);}
-  const tampered=vnpQuery(order); tampered.vnp_Amount='1'; const res=response(); await controller.paymentVNPayResult({query:tampered},res); assert.deepEqual(res.redirects,['/']); await assertUnpaid(order);
+integration('VNPay IPN refuses amount merchant reference and injected target; failures leave order unpaid',async()=> {
+  const order=await makeOrder({paymentMethod:'vnpay'}),other=await makeOrder({paymentMethod:'vnpay'});
+  for(const extra of [{vnp_Amount:'10000001'},{vnp_TmnCode:'WRONG'},{vnp_TxnRef:'bad'},{orderId:other.id,vnp_Amount:'1'},{vnp_Amount:'20000000'}]) {assert.ok(!['00','02'].includes((await ipn(order,extra)).RspCode));await assertUnpaid(order);await assertUnpaid(other);}
+  for(const extra of [{vnp_ResponseCode:'24'},{vnp_TransactionStatus:'02'}]) {assert.ok(['00','02'].includes((await ipn(order,extra)).RspCode));await assertUnpaid(order);}
 });
-integration('VNPay reject cancel/deleted/wrong method và signed duplicate wrong amount',async()=> {
-  for(const extra of [{deleted:true},{status:'cancel'},{paymentMethod:'zalopay'}]) {const order=await makeOrder({paymentMethod:'vnpay',...extra}); const res=pageResponse();await controller.paymentVNPayResult({query:vnpQuery(order)},res);assert.deepEqual(res.redirects,[]); assert.equal(res.renders[0].view,'client/pages/order-payment-processing'); await assertUnpaid(order);}
-  const order=await makeOrder({paymentMethod:'vnpay'}); await controller.paymentVNPayResult({query:vnpQuery(order)},response());
-  const res=pageResponse(); await controller.paymentVNPayResult({query:vnpQuery(order,{vnp_Amount:'20000000'})},res); assert.deepEqual(res.redirects,[]); assert.equal(res.renders[0].view,'client/pages/order-payment-processing');
+integration('VNPay collected payments for cancelled/deleted orders persist reconciliation without paying order',async()=> {
+  for(const extra of [{deleted:true},{status:'cancel'}]) {const order=await makeOrder({paymentMethod:'vnpay',...extra});assert.equal((await ipn(order)).RspCode,'00');await assertUnpaid(order);assert.equal((await require('../../models/payment-attempt.model').findOne({targetId:order.id})).state,'reconciliation');}
 });
-integration('callback transaction lỗi trả generic failure và không ghi một phần',async()=> {
-  const missingCustomer=new mongoose.Types.ObjectId().toString();
-  const zalo=await makeOrder({customerId:missingCustomer}); const vnp=await makeOrder({customerId:missingCustomer,paymentMethod:'vnpay'});
-  // L1: khách đã trả tiền ở VNPay (không retry) mà ghi nhận lỗi: không im lặng về "/", hiện trang "đang xử lý" và ghi log đối soát.
-  const errors=[]; const originalError=console.error; console.error=(...args)=>errors.push(args.map(String).join(' '));
-  try {
-    const zaloRes=response(); await controller.paymentZaloPayResultPost({body:zaloBody(zalo)},zaloRes); assert.deepEqual(zaloRes.jsons,[{return_code:0,return_message:'processing failed'}]); await assertUnpaid(zalo);
-    const vnpRes=pageResponse(); await controller.paymentVNPayResult({query:vnpQuery(vnp)},vnpRes); assert.deepEqual(vnpRes.redirects,[]); await assertUnpaid(vnp);
-    assert.equal(vnpRes.renders.length,1); assert.equal(vnpRes.renders[0].view,'client/pages/order-payment-processing');
-    assert.equal(vnpRes.renders[0].data.orderCode,undefined); assert.equal(vnpRes.renders[0].data.amount,undefined);
-    assert.equal(vnpRes.renders[0].data.continueUrl,'/order/processing?orderId='+vnp.id+'&return=resume');
-    const html=pug.renderFile(path.resolve('views/client/pages/order-payment-processing.pug'),{...vnpRes.renders[0].data,messages:{},settingWebsiteInfo:{},categoryList:[],categoryTree:[],settingWebsite:{}});
-    assert.match(html,/đã nhận/i); assert.match(html,/liên hệ/i); assert.ok(!html.includes('FIXTURE'));
-    const vnpLog=errors.find(line=>line.includes('vnpay')); assert.ok(vnpLog,'VNPay failure must be logged'); assert.ok(vnpLog.includes(vnp.id)&&vnpLog.includes('FIXTURE')&&vnpLog.includes('100000'));
-    const zaloLog=errors.find(line=>line.includes('zalopay')); assert.ok(zaloLog,'ZaloPay failure must be logged'); assert.ok(zaloLog.includes(zalo.id)&&zaloLog.includes('100000'));
-    for(const line of errors) {assert.ok(!line.includes(process.env.VNPAY_SECRET)&&!line.includes(process.env.ZALOPAY_KEY2)&&!/vnp_SecureHash|"mac"/.test(line));}
-  } finally {console.error=originalError;}
+integration('callback transaction errors return retry response and never partially pay',async()=> {
+  const missing=new mongoose.Types.ObjectId().toString(),zalo=await makeOrder({customerId:missing}),vnp=await makeOrder({customerId:missing,paymentMethod:'vnpay'});
+  const res=response();await controller.paymentZaloPayResultPost({body:zaloBody(zalo)},res);assert.equal(res.jsons[0].return_code,0);await assertUnpaid(zalo);
+  assert.equal((await ipn(vnp)).RspCode,'99');await assertUnpaid(vnp);assert.equal(await require('../../models/payment-attempt.model').countDocuments({receivedAt:{$exists:true}}),0);
 });
 integration('entrypoint hợp lệ giữ Zalo URL và signed VNPay redirect, không đánh paid',async()=> {
   const {order:zalo,req:zaloReq}=await makeGuestOrder(); const zaloRes=response(); await controller.paymentZaloPay(zaloReq,zaloRes); assert.deepEqual(zaloRes.redirects,['https://zalo.example.invalid/checkout']); await assertUnpaid(zalo);
@@ -202,20 +202,6 @@ integration('ZaloPay refuses a phone that cannot pass the callback check before 
     }
   } finally {axios.post=async()=>({data:{return_code:1,order_url:'https://zalo.example.invalid/checkout'}});}
 });
-// M2: VNPay đã ký thành công (đã thu tiền) nhưng đơn bị huỷ/xoá/đổi phương thức/khác số tiền: không im lặng về "/".
-integration('VNPay verified success that cannot be recorded without throwing still logs and shows the processing page',async()=> {
-  const errors=[]; const originalError=console.error; console.error=(...args)=>errors.push(args.map(String).join(' '));
-  try {
-    for(const extra of [{status:'cancel'},{deleted:true},{paymentMethod:'zalopay'},{paymentStatus:'refund'}]) {
-      const order=await makeOrder({paymentMethod:'vnpay',...extra}); const res=pageResponse(); errors.length=0;
-      await controller.paymentVNPayResult({query:vnpQuery(order)},res);
-      assert.deepEqual(res.redirects,[]); assert.equal(res.renders[0].view,'client/pages/order-payment-processing'); assert.equal(res.renders[0].data.amount,undefined);
-      assert.equal(res.renders[0].data.continueUrl,'/order/processing?orderId='+order.id+'&return=resume');
-      const line=errors.find(item=>item.includes('vnpay')); assert.ok(line,'phải ghi log đối soát'); assert.ok(line.includes(order.id)&&line.includes('100000')&&!line.includes('vnp_SecureHash'));
-      assert.notEqual((await Order.findById(order.id)).paymentStatus,'paid');
-    }
-  } finally {console.error=originalError;}
-});
 integration('ZaloPay chuẩn hoá số điện thoại tự do và callback chỉ khớp số đã chuẩn hoá',async()=> {
   let sent; axios.post=async(url,body,options)=>{sent=options.params;return {data:{return_code:1,order_url:'https://zalo.example.invalid/checkout'}};};
   try {
@@ -223,8 +209,9 @@ integration('ZaloPay chuẩn hoá số điện thoại tự do và callback ch�
       const {order,req}=await makeGuestOrder({phone}); const res=response(); sent=undefined;
       await controller.paymentZaloPay(req,res);
       assert.deepEqual(res.redirects,['https://zalo.example.invalid/checkout']); assert.equal(sent.app_user,`${normalized}-${order.id}`);
-      for(const app_user of [`0999999999-${order.id}`,`${phone}-${order.id}`]) {const bad=response(); await controller.paymentZaloPayResultPost({body:zaloBody(order,{app_user})},bad); assert.notEqual(bad.jsons[0].return_code,1); await assertUnpaid(order);}
-      const ok=response(); await controller.paymentZaloPayResultPost({body:zaloBody(order,{app_user:sent.app_user})},ok);
+      assert.deepEqual(JSON.parse(sent.embed_data).preferred_payment_method,[]);assert.equal(sent.bank_code,'');
+      for(const app_user of [`0999999999-${order.id}`,`${phone}-${order.id}`]) {const bad=response(); await controller.paymentZaloPayResultPost({body:zaloBody(order,{app_user,app_trans_id:sent.app_trans_id})},bad); assert.notEqual(bad.jsons[0].return_code,1); await assertUnpaid(order);}
+      const ok=response(); await controller.paymentZaloPayResultPost({body:zaloBody(order,{app_user:sent.app_user,app_trans_id:sent.app_trans_id})},ok);
       assert.equal(ok.jsons[0].return_code,1); assert.equal((await Order.findById(order.id)).paymentStatus,'paid');
     }
   } finally {axios.post=async()=>({data:{return_code:1,order_url:'https://zalo.example.invalid/checkout'}});}
