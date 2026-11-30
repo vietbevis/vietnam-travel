@@ -113,6 +113,18 @@ async function seedFixtures() {
       hash, domain, item: item(tour)
     });
   }
+  if (process.env.G4_ACCEPTANCE === '1') {
+    fixture.g4 = await require('./acceptance-g4-seed.cjs')({
+      Role, Account, Customer, Card: model('card'), Tx: model('card-transaction'), Log: model('card-log'),
+      Order, Tour, common, city, hash, domain, actor
+    });
+  }
+  if (process.env.G5_ACCEPTANCE === '1') {
+    fixture.g5 = await require('./acceptance-g5-seed.cjs')({
+      Role, Account, Order, Card: model('card'), Contact: model('contact'),
+      hash, domain, actor
+    });
+  }
   return fixture;
 }
 
@@ -225,15 +237,20 @@ async function run() {
   await connectFixture();
   const fixture = await seedFixtures();
   const original = express.application.listen;
-  express.application.listen = function loopback(port, callback) {
-    if (port !== 3302) throw new Error('Cong website fixture phai la 3302.');
-    return original.call(this, port, '127.0.0.1', callback);
-  };
   const mockApp = mockServices(fixture);
   await new Promise((resolve, reject) => {
     const server = original.call(mockApp, 3303, '127.0.0.1', resolve);
     server.once('error', reject);
   });
+  // Production now uses http.createServer for Socket.IO. Keep the fixture bound
+  // to loopback while exercising that exact shared loader/worker/socket wiring.
+  const http = require('node:http');
+  const listen = http.Server.prototype.listen;
+  http.Server.prototype.listen = function loopback(port, ...args) {
+    if (port !== 3302) throw new Error('Cong website fixture phai la 3302.');
+    const callback = args.find(value => typeof value === 'function');
+    return listen.call(this, port, '127.0.0.1', callback);
+  };
   require('../index.js');
 }
 

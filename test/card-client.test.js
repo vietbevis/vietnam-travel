@@ -250,10 +250,16 @@ test('wrappers reject short/oversized records before parsing', async () => {
 test('authenticate binds protected fields, forwards extra body and uses same-origin only', async () => {
   const { client, calls } = make((url, body) => url.endsWith('/v1/transmit') ? agent(body.apdus[0].slice(2, 4) === '10' ? info : '00000007' + 'AB'.repeat(128)) : response(url === '/challenge' ? { nonce } : { code: 'success' }));
   assert.deepEqual(await client.authenticate({ challengeUrl: '/challenge', verifyUrl: '/verify', body: { label: 'x', cardId: 'evil', nonce: 'evil', counter: 0, signature: 'evil' } }), { code: 'success' });
+  assert.deepEqual(calls.find(call => call.url === '/challenge').body, {});
   assert.deepEqual(calls.at(-1).body, { label: 'x', cardId: '11'.repeat(16), nonce, counter: 7, signature: 'AB'.repeat(128) });
+  const destination = { email: 'new@g1.example.com' };
+  await client.authenticate({ challengeUrl: '/challenge', verifyUrl: '/verify', body: destination, challengeBody: destination });
+  assert.deepEqual(calls.findLast(call => call.url === '/challenge').body, destination);
+  assert.equal(calls.at(-1).body.email, destination.email);
   const before = calls.length;
   await assert.rejects(client.authenticate({ challengeUrl: 'https://evil.test/challenge', verifyUrl: '/verify' }), /SERVER_URL/);
   await assert.rejects(client.authenticate({ challengeUrl: '/challenge', verifyUrl: '//evil.test/verify' }), /SERVER_URL/);
+  await assert.rejects(client.authenticate({ challengeUrl: '/challenge', verifyUrl: '/verify', challengeBody: [] }), /INVALID_BODY/);
   assert.equal(calls.length, before);
 });
 test('server error envelopes and malformed signed APDU never reach the card', async () => {

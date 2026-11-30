@@ -1,5 +1,130 @@
 # Hướng dẫn nghiệm thu tay — Vietnam Travel
 
+**G5 đã được duyệt triển khai; chờ nghiệm thu riêng 10 nhóm.** Dùng [hướng dẫn G5](#g5--nghiệm-thu-10-nhóm-admin-và-thông-báo) và [báo cáo G5](G5_REPORT.md). Các kết quả nghiệm thu G4/G4.1 bên dưới giữ nguyên.
+
+## G5 · Nghiệm thu 10 nhóm Admin và thông báo
+
+**Phản hồi bổ sung30/11:** tại Nhóm quyền kiểm Xóa bộ lọc căn giữa cùng ô tìm/Tạo mới, dùng Tab/Enter để reset. Tại danh sách Admin kiểm Tạm dừng có icon người dùng khóa, Kích hoạt có icon người dùng dấu tích và giữ popup/xác nhận/trạng thái sau F5. Hồ sơ Client chỉ xem họ tên/ngày sinh/ảnh chân dung chip và liên hệ Admin nếu cần cập nhật; self-service ba trường này đã REMOVED_BY_OWNER, không nghiệm thu như phần BLOCKED hoặc chờ làm sau.
+
+### Môi trường riêng và tài khoản
+
+Từ PowerShell tại `D:\vietnam-travel`, bảo đảm Agent đã build như hướng dẫn G4, chạy:
+
+```powershell
+node scripts/acceptance-g1.cjs --g5
+```
+
+Đợi **READY**, lưu **Run ID** vừa in và giữ cửa sổ này mở. Launcher tạo Mongo replica set/website/provider mock/Agent riêng, không đọc `.env` hoặc sửa database demo. Nếu báo cổng bận thì dừng ở đó, không tắt dịch vụ khác. Mode G5 bao gồm dữ liệu G4 để kiểm hồi quy.
+
+| Điểm vào | Địa chỉ |
+|---|---|
+| Admin | `http://127.0.0.1:3302/admin/account/login` |
+| Client | `http://127.0.0.1:3302/` |
+| Hộp thư mock OTP | `http://localhost:3303/mailbox` |
+| Agent jCardSim | `http://127.0.0.1:32033` |
+
+Mật khẩu **chỉ dành cho fixture**: `G16Fixture-2026!`. Dùng cửa sổ thường cho Admin đầy đủ quyền, cửa sổ riêng cho account khác; không đăng nhập hai người trong cùng cookie jar.
+
+| Tài khoản | Mục đích |
+|---|---|
+| `admin@g1.example.com`, `backup@g1.example.com` | Đầy đủ quyền, đủ hai quản trị viên để giữ guard admin cuối |
+| `g5-view@g1.example.com` | Chỉ xem liên hệ/account/Role/website/đơn; không có quyền sửa/xóa |
+| `g5-none@g1.example.com` | Không có quyền nghiệp vụ; chỉ hồ sơ bản thân và đăng xuất |
+| `g5-pending@g1.example.com` | Đang chờ kích hoạt |
+| `g5-inactive@g1.example.com` | Đang tạm dừng |
+| `g5-active@g1.example.com` | Nhân viên hoạt động, chưa có thẻ |
+| `g5-card@g1.example.com` | Có metadata thẻ staff để kiểm lọc/link/chặn xóa; **không phải thẻ đã phát hành vào chip của Agent** |
+
+Kiểm mỗi nhóm ở desktop khoảng **1440 px** và mobile khoảng **360 px**. Dùng thao tác thật, tải lại trang và đối chiếu dữ liệu; mở DevTools Network khi cần. Kết quả tự động responsive còn có 320/390/768/1024 px. Điện thoại vật lý và reader/thẻ thật là lớp nghiệm thu riêng.
+
+### G5-01 · Đăng ký nhận tin và liên hệ
+
+1. Ở Client, đăng ký `owner-g5@example.com`. Gửi lại ` OWNER-G5@EXAMPLE.COM `: chỉ lượt đầu thành công, lượt sau báo đã đăng ký, Admin chỉ có một liên hệ.
+2. Vào **Thông tin liên hệ**. Tìm email bằng Enter và nút tìm; thử ký tự `[` để kiểm tìm literal. Lọc ngày đăng ký và xóa bộ lọc. Chọn 5 dòng, chuyển trang rồi đổi bộ lọc: query được giữ khi chuyển trang và về trang1 khi đổi lọc/size.
+3. Chọn một dòng, chọn tất cả trong trang, bỏ một dòng để thấy indeterminate. Tab/Space và label hoạt động như Danh mục. Bấm xóa rồi hủy: không có request ghi và dữ liệu còn nguyên. Xác nhận xóa riêng rồi bulk; tải lại, số dòng/tổng/trang khớp.
+4. Đăng ký lại email vừa xóa từ Client: xuất hiện lại đúng một liên hệ. Với `g5-view`, không thấy xóa/checkbox/bulk và URL/API ghi bị từ chối.
+
+### G5-02 · Thông tin website
+
+1. Vào **Cài đặt → Thông tin website**. Đổi tên website, điện thoại, email và địa chỉ; chọn ảnh logo/favicon thử nghiệm rồi lưu.
+2. Tải lại trang Admin, trang đăng nhập trong cửa sổ riêng và trang Client: tên/title/logo/favicon đúng cấu hình; phone/email/address đúng ở vị trí liên hệ đang có. Không thay dữ liệu người đặt trong đơn cũ.
+3. Sửa thông tin chữ nhưng giữ ảnh: ảnh không mất. Dùng hành động xóa ảnh rồi lưu: có fallback chữ, không icon ảnh vỡ. Thay ảnh mới: preview/lưu lại đúng. Provider ảnh trong fixture là mock, không xác nhận Cloudinary thật.
+4. Với `g5-view`, form chỉ đọc và request sửa trực tiếp bị từ chối. Kiểm một bản ghi cấu hình thiếu chỉ trên fixture riêng; ca này đã có browser tự động và không cần xóa dữ liệu demo.
+
+### G5-02A · Mạng xã hội và chuyển khoản
+
+1. Trên fixture G5, vào **Cài đặt → Thông tin website** bằng Admin có `website-edit`. Nhập đủ URL Facebook, YouTube, Zalo, TikTok, Instagram (HTTP/HTTPS), họ tên chủ tài khoản, số tài khoản có số 0 đầu, ngân hàng; tải một ảnh QR thử nghiệm. Lưu rồi tải lại: tất cả trường và ảnh giữ đúng, số 0 không mất. Dùng QR thật chỉ trên môi trường được phép, kiểm mã dẫn đúng người nhận/ngân hàng trước khi công bố.
+2. Mở Client ở 360 px và 1440 px. Khung mạng xã hội có đúng 5 mục theo thứ tự trên, không Viber/WhatsApp; Tab di chuyển qua các liên kết, bấm mở đúng địa chỉ. Xóa một URL trong Admin và lưu: mục đó chuyển sang chưa cấu hình, không dẫn `#`. Thử `javascript:`/URL chứa tài khoản đăng nhập: server từ chối, không ghi dữ liệu một phần.
+3. Thêm tour vào giỏ, chọn **Chuyển khoản ngân hàng**: hiện đúng họ tên/số tài khoản/ngân hàng và QR đã lưu. Đặt đơn: xem lại đúng mã đơn làm nội dung và tổng tiền. Đơn vẫn **Chưa thanh toán**; tải trang/quét QR không tự chuyển paid. Một trình duyệt khách khác dán URL đơn không xem được thông tin đơn.
+4. Sửa một trường chữ và lưu mà không chọn lại QR: ảnh còn. Thay QR rồi lưu: ảnh mới xuất hiện ở Client khi tải lại. Bấm **Bỏ ảnh này**, lưu: QR biến mất nhưng thông tin ngân hàng còn. Chưa điền đủ 3 trường nhận tiền: Client hướng dẫn liên hệ nhân viên. Form không bắt buộc tải QR khi sửa thông tin khác.
+5. Client không có MoMo trong các radio; Admin sửa đơn không có phương thức MoMo để chọn. API gửi `paymentMethod: "momo"` tạo mới bị từ chối, không sinh đơn/giảm chỗ. Nếu có đơn MoMo lịch sử trên fixture, vẫn đọc nhãn “MoMo (ngừng hỗ trợ)” và giữ bản ghi. **Không phát triển MoMo, không đưa vào G6/backlog.**
+6. Dùng `g5-view`: các trường mới chỉ đọc, QR không có thao tác thay/xóa và không có nút lưu; gửi PATCH trực tiếp bị403 trước upload. Hủy/đánh dấu paid một đơn bank trên fixture đúng quy trình: hướng dẫn chuyển khoản không còn hiện để tránh chuyển lần nữa.
+
+Tự động: `node scripts/acceptance-g5-website.cjs <RunID>`. Bằng chứng gồm6 nhóm Chromium360/1440, ảnh và JSON tại `.superpowers/g5-website/`. Các provider/mock và input ảnh native fallback được ghi rõ; không thay thế kiểm chuyển tiền/quét QR thật, FilePond CDN trực tuyến hoặc điện thoại vật lý. Thông tin mẫu hoàn toàn giả, không chuyển tiền tới dữ liệu fixture.
+
+### G5-03 · Tài khoản Admin
+
+1. Vào **Cài đặt → Tài khoản quản trị**. Thử riêng/kết hợp Role, chức vụ, initial/active/inactive và thẻ (chưa từng phát hành/issuing/active/locked/chỉ còn thẻ cũ). Tìm tên/email/điện thoại, đổi size/trang, reset. Badge/link thẻ khớp tài khoản, không suy từ cardRequired.
+2. Tạo nhân viên thử với email mới, Role trong quyền mình và trạng thái initial. Sửa tên/chức vụ/Role, kích hoạt bằng nút nhanh, đăng nhập cửa sổ riêng, rồi tạm dừng từ Admin: phiên cũ phải bị chặn ở request tiếp theo.
+3. Xóa tài khoản thử chưa có thẻ: mất khỏi list và không đăng nhập được. Tự xóa, xóa admin cuối hoặc account cao quyền phải bị chặn.
+4. Thử xóa `g5-card`: báo cần kết thúc phát hành/thu hồi thẻ theo luồng sẵn có, không tự bỏ cardRequired. Người có `card-view` mở chi tiết từ account; người chỉ xem account không được cấp thêm quyền thẻ.
+
+### G5-04 · Nhóm quyền
+
+1. Tìm `G5 Staff in use`: số thành viên gồm cả initial/active/inactive chưa xóa. Tìm/reset/chọn size/chuyển trang cùng chuẩn G2.
+2. Thử xóa nhóm đang dùng: nhận lý do, nhóm và nhân viên còn nguyên. Nhóm của mình hoặc vượt tập quyền mình không sửa/xóa được.
+3. Tạo Role thử trong phạm vi được giao, sửa tên/mô tả/quyền rồi xóa khi chưa gán account. Tải lại để xác nhận persisted. Role đang gán không bị xóa dù nhân viên inactive.
+4. Race gán/xóa và xóa/phát hành staff đã có kiểm thử Mongo hai tiến trình; không tạo tranh chấp này trên dữ liệu demo để thử thủ công.
+
+### G5-05 · Phân quyền
+
+1. Dùng `g5-view`: các trang được xem có dữ liệu nhưng không có nút tạo/sửa/xóa/bulk tương ứng; cấu hình website readonly. Dán trực tiếp URL tạo account hoặc gửi mutation bị từ chối trước ghi/upload.
+2. Dùng `g5-none`: không thấy menu nghiệp vụ/chuông. Dán trực tiếp liên hệ, account, Role, dashboard hoặc notification API đều bị từ chối. Hồ sơ bản thân vẫn có scope đúng.
+3. Role thấp không cấp một quyền cao hơn tập quyền mình hoặc sửa target cao hơn. Ba quyền xóa mới phải explicit; fallback G1 không tự cấp.
+4. Dùng tài khoản chỉ có `card-view`: thấy chi tiết thẻ, không thấy hoặc query được nhật ký nếu thiếu `card-log-view`. Chỉ quyền cần thao tác mới hiện nút thẻ; URL trực tiếp vẫn kiểm guard.
+
+### G5-06 · Thông tin cá nhân
+
+1. Sửa tên/điện thoại/ảnh đại diện và tải lại; header cập nhật. Điện thoại tùy chọn có thể xóa trống.
+2. Email đăng nhập, chức vụ, Role và dữ liệu thẻ chỉ đọc. Gửi thêm field bảo vệ không thay đổi chúng. Khối thẻ riêng chỉ hiện metadata tối thiểu; không hiện PIN, issuance, khóa hoặc trạng thái PIN giả.
+3. Đổi mật khẩu với mật khẩu cũ sai phải từ chối. Với mật khẩu cũ đúng, xác nhận khớp, lưu thành công phải yêu cầu đăng nhập lại; phiên cũ bị thu hồi. Dùng tài khoản thử hoặc fixture mới cho các nhóm tiếp theo.
+
+### G5-07 · Login/register/OTP và bảo mật thẻ
+
+1. Đăng ký email mới: vào initial/chờ kích hoạt, không được tự gán Role/status. Thử cùng email khác hoa/thường/khoảng trắng: không tạo trùng. Pending/inactive không đăng nhập được.
+2. Tài khoản active đăng nhập bằng credential hợp lệ. Forgot-password nhận thông báo chung; lấy OTP tại hộp thư mock, kiểm sai mã, mã dùng lại và mã hết hạn không cấp phiên. Reset thành công buộc login lại.
+3. Đăng nhập password kết hợp thẻ theo các bước phát hành staff trong [G4](#g4--nghiệm-thu-smart-card), ưu tiên `g4-staff@g1.example.com` và slot trống của lượt fixture mới. Chưa PIN/signature hợp lệ thì chỉ preToken, chưa được vào Admin. Sai/khóa/thu hồi/đổi thẻ phải bị chặn. **Không dùng metadata thẻ `g5-card` làm chứng cứ có chip thật.**
+4. Reset password không bỏ cardRequired hoặc reset PIN. Sau reset vẫn phải password + staff card. Ca nonce/replay/quota/concurrent reset được suite thật kiểm; SMTP mock không chứng minh mail thật đã tới.
+
+### G5-08 · Thông báo Socket.IO
+
+1. Vào Admin và mở chuông bằng click, ArrowDown, Escape; Escape đóng và trả focus. Fixture có thông báo đã lưu trước khi người nhận online. Badge bằng số unread do API trả.
+2. Mở một thông báo: mark-one thành công trước điều hướng trang liên quan. Quay lại hoặc F5, trạng thái đã đọc còn đúng. Tài khoản backup vẫn chưa đọc bản riêng của nó.
+3. **Đánh dấu tất cả đã đọc** chỉ tác động snapshot trước click; thông báo mới đến sau vẫn unread. **Xem toàn bộ** có lọc đã đọc/chưa đọc, tìm, paging cùng mẫu G2. Request đọc lỗi phải hiện lỗi và không giả thành công.
+4. Mở backup ở cửa sổ riêng, tắt mạng tab đó. Tạo đơn mới bằng Client (thanh toán tiền mặt để dễ kiểm), trở lại mạng: thông báo tới qua Socket.IO, không cần tải lại trang và không mất khi offline. Tải lại vẫn còn dữ liệu/read state.
+5. Có quyền đơn chỉ nhận thông báo đơn; báo mất/đối soát thẻ chỉ nhận khi có đúng quyền thẻ. Không dùng ID notification người khác để đọc hoặc đánh dấu. Khóa account/thu hồi quyền/khóa thẻ staff hoặc đăng xuất phải đóng/vô hiệu socket và xóa nội dung bảo vệ khỏi UI.
+6. Với hoàn tiền/đối soát trên fixture G4, phân biệt **tạo khoản hoàn chờ đồng bộ** với **receipt xác nhận tiền lên chip**; không đợi chỉ một timeout browser rồi kết luận tiền đã hoàn. Các nguồn thật đã kiểm riêng qua HTTP/Mongo; browser runner phát event tổng hợp có nhãn để kiểm socket/UI.
+
+### G5-09 · Giao diện và thao tác
+
+So các trang trên với Danh mục/Tour/Đơn: cùng input/select/search, button, badge, checkbox18×18, popup xác nhận và phân trang khoảng kết quả/kích thước/ô chọn trang. Không có bộ đếm chọn cũ. Chọn tất cả chỉ trong trang, modal hủy không ghi, submit không gửi lặp; kiểm Tab/Space/Escape và nhãn. Trên mobile, bảng cuộn bên trong, menu/chuông không làm tràn toàn trang.
+
+### G5-10 · Hồi quy và kết thúc
+
+Chạy lại thao tác lọc/trang/modal ở Danh mục, Tour, Đơn; Dashboard/khách G3; các luồng G4 phát hành/login/OTP/ví/hoàn/vé/check-in phù hợp slot test. Không thay schema/APDU. Tự sửa họ tên/ngày sinh/ảnh chip đã REMOVED_BY_OWNER; chỉ kiểm Client chỉ đọc và hướng dẫn liên hệ Admin, không mở capability mới. Ghi phần chưa có phần cứng/provider thật là NOT_RUN.
+
+Nếu muốn lặp bằng script browser tự động trên fixture trắng:
+
+```powershell
+node scripts/acceptance-g5-browser.cjs <RunID>
+node scripts/acceptance-g5-matrix.cjs <RunID>
+node scripts/acceptance-g1.cjs --stop <RunID>
+```
+
+Script hành động ghi dữ liệu fixture, nên dùng lượt mới nếu muốn kiểm lại từ đầu. Khi nghiệm thu tay xong cũng dừng đúng Run ID. Không dừng dịch vụ hay fixture của phiên khác. Chi tiết CDN/provider mock và source synthetic ở `.superpowers/g5/browser-report.md`.
+
+Mẫu phản hồi: `G5-01 PASS/FAIL … G5-10 PASS/FAIL`, kèm route, viewport và bước tái hiện khi FAIL. Chỉ sau xác nhận của chủ dự án mới chốt nghiệm thu G5; hiện chưa commit/push và chưa chuyển G6.
+
 **Chủ dự án đã nghiệm thu PASS 3/3 nhóm chức năng G3 và PASS 2/2 nhóm giao diện G3.1.** Có thể dùng lại kịch bản bên dưới khi kiểm hồi quy. [Hai nhóm giao diện G3.1](#g31--nghiệm-thu-giao-diện)
 
 
@@ -10,6 +135,112 @@
 Các ca lịch sử G1 dùng [môi trường nghiệm thu riêng](#g16--môi-trường-nghiệm-thu-riêng) và [bảng kiểm Giai đoạn 1](#kiểm-tra-thay-đổi-giai-đoạn-1). [Sáu nhóm G2](#g2--nghiệm-thu-danh-mục-tour-và-đơn) được lưu để đối chiếu phạm vi đã nghiệm thu.
 
 Chạy trên website và Mongo test riêng với dữ liệu giả, Card Agent jCardSim test riêng và Origin phù hợp. Ví dụ URL demo trong tài liệu tham chiếu cần được thay bằng URL fixture. Chuẩn bị một vai trò quyền phù hợp, một vai trò hạn chế và tài khoản khách thuộc hai chủ thẻ. Dùng fixture cho email, avatar, callback và mã định danh. Ca có ghi dữ liệu, xóa, khóa, thử PIN hoặc reset chỉ thực hiện trên fixture. Ghi HEAD, browser/viewport, lớp test, ID fixture và kết quả **PASS / FAIL / NOT_RUN / BLOCKED**. Ghi kết quả quan sát bằng mô tả hoặc ảnh đã che dữ liệu nhạy cảm.
+
+## G4 · Nghiệm thu Smart Card
+
+Chủ dự án xác nhận PASS 6/6 nhóm đã bàn giao ngày 29/11/2026, gồm đổi email. Phần nghiệm thu bổ sung nằm ở [G4.1 FIX](#g41-fix--nghiệm-thu-bổ-sung).
+
+### Khởi động
+
+Từ PowerShell trong thư mục dự án, build Agent nếu cần, rồi chạy fixture. Giữ cửa sổ launcher mở và đợi dòng READY.
+
+```powershell
+.\smartcard\gradlew.bat -p smartcard :agent:installDist
+node scripts/acceptance-g1.cjs --g4
+```
+
+Trong cửa sổ thứ hai, chạy `node scripts/simulator-console.cjs` nếu cần đổi slot. Chỉ đổi sau khi thao tác trên thẻ kết thúc.
+
+| Điểm vào | Địa chỉ |
+|---|---|
+| Website | `http://127.0.0.1:3302` |
+| Console fixture | `http://[::1]:3304/` |
+| Card Agent jCardSim | `http://127.0.0.1:32033` |
+| Hộp thư mock | `http://localhost:3303/mailbox` |
+| ID theo lần chạy | `http://localhost:3303/fixture-ids`, đối tượng `g4` |
+| MongoDB | Replica set riêng ở 27022, thư mục riêng theo Run ID |
+
+Mật khẩu chung của tài khoản Admin fixture là `G16Fixture-2026!`. Đăng nhập tại **/admin/account/login**.
+
+| Tài khoản | Quyền hoặc dữ liệu thử |
+|---|---|
+| `admin@g1.example.com` | Admin đầy đủ quyền, sở hữu yêu cầu cấp lại đã seed |
+| `backup@g1.example.com` | Admin đầy đủ quyền, dùng để kiểm độc lập |
+| `g4-staff@g1.example.com` | Nhân viên chưa có thẻ, tự phát hành ở slot 0 |
+| `g4-checkin@g1.example.com` | Chỉ check-in |
+| `g4-log@g1.example.com` | Chỉ nhật ký |
+| `cardreader@g1.example.com` | Chỉ xem thẻ |
+| `customer@g1.example.com`, `g4-member@g1.example.com` | Khách chưa phát hành thẻ, đăng nhập bằng chip/PIN sau phát hành |
+
+Dùng cửa sổ riêng cho Admin và Client. Slot 0 cho nhân viên, slot 1 cho khách chính, slot 2 dành cho cấp lại, slot 3 cho khách thứ hai. PIN ban đầu được cấp tại chỗ và hiện một lần. Khi được yêu cầu đổi PIN, có thể dùng `482913` hoặc `728405` nếu khác PIN ban đầu. Bản ghi sổ ví, kiểm kê và vé mẫu đi kèm fixture dùng để đối chiếu dữ liệu màn hình. Thẻ dùng để ghi/đọc chip được phát hành trực tiếp vào slot jCardSim.
+
+### G4.1 · Phát hành, đọc và PIN
+
+1. Đăng nhập `g4-staff@g1.example.com`, vào **/admin/card/issue**, chọn Nhân viên và chính tài khoản này, chọn ảnh JPEG thử nghiệm. Phát hành vào slot 0 trống. Sau khi đóng hộp PIN, phiên mật khẩu cũ phải quay về đăng nhập. Nhập mật khẩu, PIN ban đầu và PIN mới theo các bước trên màn hình.
+2. Chuyển slot 1, phát hành cho khách có sẵn `customer@g1.example.com`. Vào **/account/login**, đăng nhập và đổi PIN lần đầu. Ở **/account/card**, bấm **Đọc thẻ** để thấy ảnh, hồ sơ, số dư và giờ đọc. Đổi sang slot khác và thử đọc lại. Màn hình phải báo lỗi và xóa dữ liệu chip vừa đọc.
+3. Trở lại slot 1. Đổi PIN chủ động, thử PIN yếu hoặc xác nhận lệch rồi thực hiện đúng. Đăng xuất và thử trực tiếp **/account/card** để kiểm phiên. Thử sai PIN năm lần trên thẻ thử. Admin vẫn thấy trạng thái server đang hoạt động. Đặt lại PIN ở trang chi tiết bằng quyền và step-up của nhân viên. Sau reset, đăng nhập và đổi PIN lần đầu. Ca tự động đã đối chiếu số dư 100.000 đ và một vé chưa dùng giữ nguyên. Hồi quy CLI dựa trên suite MongoDB fixture. [Ca PIN](huong-dan-test-the/15-sai-pin-khoa-pin-reset-pin.md)
+
+### G4.2 · Phát hành lại và gián đoạn
+
+1. Dùng slot 3 trống để phát hành khách mới hoặc chọn `g4-member@g1.example.com`. Thử tên có dấu và khoảng trắng. Với email đã thuộc hồ sơ chưa xóa, hệ thống yêu cầu chọn khách có sẵn. Ảnh hồ sơ cũ chỉ đổi khi finish.
+2. Trên lượt riêng, tự phát hành cho `admin@g1.example.com` vào slot 0 và đăng nhập lại. Vào **/admin/card/detail/** với `g4.replacementId`. Mở **Tiếp tục cấp lại thẻ**, xác thực lại bằng slot 0 nếu được yêu cầu, rồi chuyển slot 2 trống và phát hành. Kiểm 800.000 đ chuyển ví, 30.000 đ nạp chờ và vé từ `G4-REISSUE-01` chuyển sang chờ ghi. Đồng bộ bằng thẻ mới.
+3. Khi finish mất phản hồi, bấm **Kiểm tra yêu cầu đang dở**. Nếu còn chờ, cắm đúng thẻ đã ghi để hoàn tất yêu cầu cũ. Nếu đã hoàn tất, kiểm hộp thư của chủ thẻ. Khi kết quả APDU chưa xác định, giữ nguyên slot để đối chiếu. [Cấp lại](huong-dan-test-the/14-cap-lai-the.md)
+
+### G4.3 · Ví, thanh toán và hoàn
+
+1. Với slot 1 mới phát hành, vào **/account/card**, nạp **500.000 đ** qua VNPay mock. Xác nhận trên cổng mock, về Thẻ của tôi và đồng bộ. Số dư hệ thống và số dư chip đều là 500.000 đ khi bắt đầu từ thẻ trắng. Chọn VNPay ở bộ lọc lịch sử, thử F5. Có thể lặp với ZaloPay mock trên khoản mới.
+2. Đặt một người lớn tại **/tour/detail/g1-tour-co-cho** và trả ví. Nếu khách Standard và tour chưa có lượt mua khác, đơn là **300.000 đ**, ví còn **200.000 đ**, tồn giảm từ **12 xuống 11**. Hủy trong Admin trước khi check-in và đồng bộ. Ví về **500.000 đ**, tồn về **12**, chi tiêu về **0**, vé đã hủy. Dùng lịch sử ví để đối chiếu với journal đọc trên chip.
+3. Mở **/admin/order/edit/** với `g4.refundOrderId`. Đơn `G4-HOAN-001` có khoản gốc `FA00000000000001` chuyển sang `FA00000000000002`. Số dư hệ thống **49.990.000 đ** trên thẻ `g4.currentId` còn **10.000 đ** dư địa. Khoản hoàn **300.000 đ** phải hiện giữ vì hạn mức. Ca sai MAC, callback lặp/đến muộn, retry, hoàn tiền mặt và rollback có bằng chứng integration. [Cách nạp](huong-dan-test-the/06-nap-tien-mat-tai-quay.md) · [Biên nhận](huong-dan-test-the/16-dong-bo-doi-soat-bien-nhan.md)
+
+### G4.4 · Lọc và quét vé
+
+1. Đăng nhập `g4-checkin@g1.example.com`. Vào **/admin/card/checkin**. Ở **Tra cứu danh sách vé**, chọn **G4 Tour Kiểm Vé** và ngày `g4.departureDay`, nhập mã `G4-VESAN-001` và điện thoại **0900000040**, rồi bấm Enter. Kết quả **1 mục vé, 3 khách**, chưa check-in.
+2. Để quét chip, dùng đơn đã thanh toán và ghi vé thật vào slot 1 như G4.3, trước khi hủy. Trong **Thực hiện check-in**, chọn chuyến theo tour và ngày, rồi bấm Quét thẻ. Nhập PIN, chọn vé và hủy hộp xác nhận. Kiểm vé vẫn chưa dùng. Thực hiện lại và xác nhận một lần. Panel quét được xóa, bảng cập nhật và lần quét lại hiển thị vé đã dùng. [Kiểm vé](huong-dan-test-the/10-check-in-tour.md)
+
+### G4.5 · Danh sách, chi tiết và nhật ký
+
+1. Tại **/admin/card/list**, tìm **G4 Kiem ke**, chọn **Đã khóa** và 5 bản ghi/trang. Có **202 thẻ, 41 trang**. Sang trang sau, mở chi tiết, bấm **Danh sách thẻ**. Kiểm trang/bộ lọc với F5, Back/Forward và Enter. PIN hiển thị **Chưa xác định**.
+2. Mở chi tiết `g4.currentId`. Kiểm số dư **49.990.000 đ**, thẻ trước, khoản chờ và trang sau của Giao dịch/Nhật ký. Nhật ký chi tiết trang 2 có 2 dòng nếu chưa ghi thêm thao tác trên thẻ này. Mở **Mã đối soát** bằng Enter.
+3. Đăng nhập `g4-log@g1.example.com` tại **/admin/card/log**. Lọc `g4.currentId` và kết quả **Thất bại**. Có **26** dòng trước khi thử thêm thao tác. URL trực tiếp **/admin/card/list** bị từ chối. Với `cardreader@g1.example.com`, thử chiều ngược lại và kiểm nút nhạy cảm không xuất hiện.
+
+### G4.6 · Đổi email
+
+1. Phát hành `g4-member@g1.example.com` trên slot 3 rồi đăng nhập thẻ. Mở **/account/profile** và đến **Đổi email**. Nhập `g4-member-changed@g1.example.com`, bấm **Xác thực thẻ và gửi mã**, nhập PIN.
+2. Mở hộp thư fixture. Thử một mã sai, kiểm email hiện tại vẫn được giữ. Sau đó xác nhận bằng mã gửi đến địa chỉ hiện tại và mã gửi đến địa chỉ mới.
+3. Đăng nhập lại bằng cùng thẻ và PIN. Mở hồ sơ để thấy email mới. Địa chỉ mới dùng được cho ca yêu cầu OTP ở **/account/card-lock**. Tự sửa họ tên, ngày sinh và ảnh chip đã **REMOVED_BY_OWNER**; cần thay đổi liên hệ Admin. Ảnh đại diện website ở nhóm **Hồ sơ web** vẫn tự sửa như hiện tại. [Phạm vi hiện hành](G4_REPORT.md#thiết-kế-và-quyết-định-g46)
+
+### Kết thúc hoặc lấy thẻ trắng
+
+Dừng bằng Ctrl+C hoặc từ terminal khác chạy `node scripts/acceptance-g1.cjs --stop <RunID>` với Run ID của chính lượt đó. Dừng Console bằng Ctrl+C tại cửa sổ Console. Muốn thẻ trắng, chạy lượt mới sau khi dừng. Giữ cùng lượt khi kiểm chuỗi nạp, thanh toán, hoàn và check-in.
+
+## G4.1 FIX · Nghiệm thu bổ sung
+
+Khởi động `node scripts/acceptance-g1.cjs --g4` và `node scripts/simulator-console.cjs` với cổng và tài khoản fixture ở mục G4. Ghi **Run ID** hiện ở launcher. G41F-01 dùng dữ liệu có sẵn. Dùng một lượt trắng cho G41F-02. G41F-03 có thể dùng cùng thẻ ngay sau G41F-02. Dừng đúng Run ID theo mục Kết thúc ở trên.
+
+### G41F-01 · Lọc và phân trang
+
+1. Đăng nhập `admin@g1.example.com`. Tại `/admin/card/list`, chọn **Đã khóa**, nhập **G4 Kiem ke** và Enter, rồi chọn **5** ở **Bản ghi mỗi trang**. Kiểm **202 thẻ, 41 trang**. Ở **Đến trang**, chọn **Trang 20** để thấy khoảng **96–100**, sau đó chọn **Trang 41** để tới khoảng **201–202**. Phân trang dùng ô chọn giống Danh mục/Tour/Đơn hàng. Focus các ô nhập liệu để kiểm outline đã được bỏ.
+2. Từ trang 41 mở một thẻ rồi bấm **Danh sách thẻ**. Kiểm URL giữ từ khóa, trạng thái, pageSize và trang. Dùng F5 và Back/Forward. Thử `page=-1` và `page=9999` để kiểm clamp. Gõ từ khóa không khớp rồi Enter để kiểm danh sách rỗng. Bấm **Xóa bộ lọc** để về danh sách với mặc định **20 thẻ/trang**.
+3. Mở `/admin/card/detail/<g4.currentId>`. Kiểm số dư **49.990.000 đ**, mở trang 2 ở Giao dịch và Nhật ký, rồi đổi kích thước Khoản ghi có. Kiểm URL vẫn giữ `txPage=2`, `logPage=2` và có `pendingPageSize`. Mở **Mã đối soát** bằng Enter. Dữ liệu riêng của fixture trong lý do nhật ký phải được che trên giao diện.
+4. Đăng nhập `g4-log@g1.example.com`. Tại `/admin/card/log`, chọn **Thất bại** để lọc ngay, nhập chính xác `g4.currentId` và Enter. Có **26** dòng, mặc định **10** dòng/trang. Thử xem trực tiếp `/admin/card/list` để nhận 403. Ở Client `/account/card`, đổi **Nguồn giao dịch** và kiểm URL/nhật ký theo chủ thẻ đang đăng nhập.
+
+5. Với khách đã phát hành thẻ trên fixture, mở `/account/profile` và tải **Ảnh đại diện website** mới rồi lưu. Admin mở `/admin/user/list`, tìm đúng khách, kiểm ảnh mới ở danh sách và chi tiết. Thử thêm bộ lọc trạng thái thẻ để đối chiếu. Mở chi tiết thẻ để thấy ảnh website và khung **Ảnh hồ sơ trên thẻ** bên phải với nhãn **Cần đọc thẻ**. Cắm đúng thẻ khách đã đổi PIN lần đầu, bấm **Đọc thẻ** ở góc trái dưới cùng khối Thông tin thẻ, nhập PIN để cập nhật ảnh, trạng thái PIN và số dư chip. Thử hủy PIN hoặc cắm thẻ khác, kiểm ảnh cũ được xóa khi đọc lại. Trên mobile, ảnh xuống dòng. Xóa ảnh website trên Client rồi tải lại danh sách Admin để kiểm ảnh cũ dự phòng.
+
+### G41F-02 · Quét thẻ và chọn nhiều vé theo chuyến
+
+1. Trên fixture trắng, đăng nhập Admin đầy đủ quyền. Dùng **Phát hành thẻ** cho khách có sẵn `customer@g1.example.com` vào slot 1, với JPEG thử nghiệm. Lấy PIN ban đầu từ hộp phát hành. Ở Client `/account/login`, đăng nhập bằng thẻ và đổi PIN theo màn hình. Mở `/account/card`, nạp **2.000.000 đ** qua VNPay mock, xác nhận trên trang mock, về Thẻ của tôi rồi đồng bộ. Đọc thẻ để đối chiếu số dư.
+2. Trên cùng slot 1, mở `/tour/detail/g1-tour-co-cho`. Lần lượt đặt **1**, **3** và **2** người lớn thành ba đơn riêng. Với mỗi đơn, thêm vào giỏ, chọn thanh toán bằng ví thẻ, đặt đơn, bấm thanh toán, nhập PIN, lưu mã đơn ở trang thành công. Khách Standard trả tổng **1.800.000 đ**, còn **200.000 đ**. Mở Thẻ của tôi và đọc thẻ để thấy cả ba vé đã ghi.
+3. Đăng nhập `g4-checkin@g1.example.com`, mở `/admin/card/checkin`. Khi mở lần đầu, kiểm thấy **Thực hiện check-in** với nút **Quét thẻ** đang tắt và **Tra cứu danh sách vé** ở dưới. Bảng phủ hết vùng nội dung trên desktop và cuộn trong khung trên mobile. Thử tra cứu mã `G4-VESAN-001` và SĐT `0900000040`. Đó là vé seed để đối chiếu bảng, với 1 mục và 3 khách.
+4. Xóa bộ lọc. Tra cứu mã đơn **1 người** vừa mua, gồm cả thử đổi kích thước trang. Ở **Thực hiện check-in**, chọn **G1 Tour Có Chỗ** đúng ngày đã ghi trên vé, rồi quét slot 1 và nhập PIN. Bảng tra cứu hiện một đơn. Panel quét hiện **3 vé / 6 khách** của thẻ đang cắm. Chọn vé 1 người và kiểm tổng **1 vé / 1 khách**. Hủy SweetAlert2 và kiểm vé vẫn chưa dùng. Xác nhận lại, bảng hiện vé đã check-in, hai vé còn lại vẫn chưa dùng.
+5. Xóa mã đơn và quét lại đúng chuyến. Chọn **Chọn tất cả vé hợp lệ**. Kiểm **2 vé / 5 khách** và xác nhận. Bảng và thống kê tải lại theo bộ lọc hiện tại. Quét lại thấy ba vé đã dùng, 0 vé có thể chọn. Đối chiếu số dư chip vẫn **200.000 đ**. Thử đổi chuyến khi đã quét xong để thấy panel cũ được xóa. Thử thẻ khác hoặc hủy PIN trên lượt riêng để kiểm thông báo. Nếu bảng báo **Chờ đối soát check-in**, giữ lại mã đơn để đối soát.
+
+Chạy tự động bằng `node scripts/acceptance-g4-lifecycle.cjs <RunID> --checkin` trên fixture trắng. Dùng **Run ID khác** với `--checkin-partial` để kiểm mất cả hai phản hồi xác nhận cho một vé sau khi chip đã ghi. Runner dùng Playwright đã cài và nhận đường dẫn qua `G17_PLAYWRIGHT`, `G17_CHROMIUM` khi cần. [Báo cáo kiểm thử](G4_1_FIX_REPORT.md)
+
+### G41F-03 · Hồ sơ khách và thẻ v1
+
+1. Dùng thẻ v1 đã phát hành trong G41F-02. Đọc thẻ và ghi lại số dư, hạng, số vé và tình trạng từng vé. Mở `/account/profile` và kiểm phân biệt **Hồ sơ thành viên**, **Thông tin liên hệ trên chip**, **Ảnh chân dung trên chip**, **PIN thẻ**, **Hồ sơ trên website** và **Đổi email**.
+2. Kiểm trang hướng dẫn cập nhật họ tên, ngày sinh và ảnh trên chip qua nhân viên với thẻ hiện tại. Có thể sửa liên hệ bằng PIN theo luồng đã nghiệm thu. Sang **Thẻ của tôi** đọc lại để đối chiếu số dư và vé. Luồng email hai OTP đã có nghiệm thu riêng trong G4.6.
+3. Kiểm không có form/nút tự sửa họ tên, ngày sinh hoặc ảnh chân dung chip; trang hướng dẫn liên hệ Admin. Gửi các field này tới API self-service phải bị từ chối. Ba thao tác và giao thức mở rộng phục vụ chúng đã **REMOVED_BY_OWNER**, không chạy như ca BLOCKED hoặc chờ triển khai. Liên hệ, email, ảnh web và luồng Admin giữ nguyên. [Quyết định và phân tích lịch sử](G4_1_FIX_REPORT.md#hợp-đồng-ghi-định-danh)
 
 ## G3.1 · Nghiệm thu giao diện
 

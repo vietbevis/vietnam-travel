@@ -376,7 +376,9 @@ module.exports.loginVerify=customerHandler(customerValidation.login,'customer-lo
   if(!customer)throw new E.CardOpError('CARD_AUTH_INVALID');
   const current=await Card.findOneAndUpdate({_id:result.card._id,ownerId:String(customer._id),cardType:'customer',status:'active',isCurrent:true},[{$set:{activatedAt:{$ifNull:['$activatedAt','$$NOW']}}}],{new:true});
   if(!current)throw new E.CardOpError('CARD_AUTH_INVALID');
-  res.cookie('customerToken',jwt.sign({customerId:String(customer._id),cardId:current.cardId},process.env.JWT_SECRET,{algorithm:'HS256',expiresIn:'1d'}),{...customerAuth.flags(),maxAge:86400000});
+  const token=jwt.sign({customerId:String(customer._id),cardId:current.cardId,authEpoch:customerAuth.epochOf(customer)},
+    process.env.JWT_SECRET,{algorithm:'HS256',expiresIn:'1d',jwtid:crypto.randomBytes(16).toString('hex')});
+  res.cookie('customerToken',token,{...customerAuth.flags(),maxAge:86400000});
   await cardLog.write({action:'customer-login',cardId:current.cardId,actorType:'customer',actorId:String(customer._id),result:'success',detail:{},req});
   res.json({code:'success',message:'Đăng nhập thành công.'});
 });
@@ -400,7 +402,8 @@ module.exports.profileBuild=customerHandler(customerValidation.profile,'customer
   const profile={...req.customer,...fields};
   if(profile.dob instanceof Date)profile.dob=profile.dob.toISOString().slice(0,10).replace(/-/g,'');
   let profileHex;try{profileHex=Buffer.from(S.encodeProfile(profile)).toString('hex').toUpperCase();}catch{throw new E.CardOpError('INVALID_PROFILE');}
-  const op=await E.createOp({cardId:req.card.cardId,type:'commit-write',params:{target:1,dataHex:profileHex,customerUpdate:fields},actorType:'customer',actorId:String(req.customer._id)});
+  const op=await E.createOp({cardId:req.card.cardId,type:'commit-write',params:{target:1,dataHex:profileHex,customerUpdate:fields},
+    actorType:'customer',actorId:String(req.customer._id),customerEpoch:req.customerSession.epoch});
   await cardLog.write({action:'customer-profile-build',cardId:req.card.cardId,actorType:'customer',actorId:String(req.customer._id),result:'success',detail:{opId:op.id},req});
   res.json({code:'success',message:'Đã chuẩn bị hồ sơ; dữ liệu chỉ đổi sau khi xác nhận ghi thẻ.',opId:op.id,profileHex});
 },true);

@@ -12,6 +12,7 @@ function scan({ items, tickets }) {
       openSession: async () => ({ state: 2, cardType: 1, cardId: 'FF'.repeat(16) }),
       askPin: async () => '',
       verifyPin: async () => {},
+      assertCard: async () => {},
       readPhotoUrl: async () => '',
       readProfile: async () => ({}),
       readTickets: async () => tickets

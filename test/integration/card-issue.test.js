@@ -43,7 +43,54 @@ async function complete(r){assert.equal((await post('issue/init-confirm',{cardId
 it('prepare new customer persists two real draft ops while keeping PIN metadata private',async()=>{const r=await prepare();assert.match(r.initialPin,/^\d{6}$/);assert.equal(await Customer.countDocuments(),1);assert.equal(await Op.countDocuments({cardId:r.cardId,status:'draft'}),2);const card=await Card.findOne({cardId:r.cardId}).lean();assert.equal(card.status,'issuing');assert.equal(card.issuance,undefined);const raw=await Card.collection.findOne({cardId:r.cardId});assert.ok(raw.issuance.pinCipher);assert.ok(!JSON.stringify(raw).includes(r.initialPin));await assert.rejects(E.signOp({opId:r.profileOpId,challengeHex:'AB'.repeat(16),actorType:'admin',actorId:admin.id}),{code:'CARD_STATE'});});
 it('finish activates only after the exact two issuance ops are done and emails once',async()=>{const r=await prepare();assert.equal((await post('issue/finish',{cardId:r.cardId})).status,409);await complete(r);const results=await Promise.all([1,2].map(()=>post('issue/finish',{cardId:r.cardId})));assert.ok(results.every(x=>x.code==='success'));assert.equal((await Card.findOne({cardId:r.cardId})).status,'active');assert.equal(mails.length,1);assert.equal(mails[0].email,'new@example.invalid');assert.ok(mails[0].html.includes(r.initialPin));assert.ok(!JSON.stringify(results).includes(r.initialPin));assert.equal((await Card.collection.findOne({cardId:r.cardId})).issuance,undefined);assert.equal(await Log.countDocuments({action:'issue',cardId:r.cardId,result:'success'}),1);assert.equal((await post('issue/cancel',{cardId:r.cardId})).status,409);assert.equal((await Card.findOne({cardId:r.cardId})).status,'active');});
 it('existing customer duplicate and concurrent prepare admit only one current card',async()=>{const c=await Customer.create({fullName:'Existing',email:'existing@example.invalid'});const attempts=await Promise.all([1,2].map(()=>post('issue/prepare',body({customer:undefined,customerId:c.id}))));assert.equal(attempts.filter(r=>r.code==='success').length,1);assert.equal(await Card.countDocuments({ownerId:c.id,isCurrent:true}),1);assert.equal(await Customer.countDocuments(),1);});
+it('new issuance canonicalizes only text and admits one owner for the same email under concurrency', async () => {
+  const customer = { fullName: '  Nguye\u0302\u0303n An  ', email: '  NEW@Example.invalid ', phone: ' 0901234567 ' };
+  const attempts = await Promise.all([
+    post('issue/prepare', body({ customer })),
+    post('issue/prepare', body({ customer: { fullName: customer.fullName, email: 'new@example.invalid' } }))
+  ]);
+  assert.deepEqual(attempts.map(attempt => attempt.status).sort(), [200, 409]);
+  const persisted = await Customer.findOne();
+  assert.equal(persisted.fullName, 'Nguyễn An');
+  assert.equal(persisted.email, 'new@example.invalid');
+  assert.equal(await Customer.countDocuments(), 1);
+  assert.equal(await Card.countDocuments({ isCurrent: true }), 1);
+  await Customer.create({ fullName: 'Legacy', email: '  LEGACY@Example.invalid  ' });
+  const legacy = await post('issue/prepare', body({ customer: { fullName: 'Another', email: 'legacy@example.invalid' } }));
+  assert.equal(legacy.status, 409);
+});
+it('preserves an existing portrait until issuance finishes and across a confirmed photo followed by cancellation', async () => {
+  const oldAvatar = 'https://res.cloudinary.com/fixture/existing.jpg';
+  const owner = await Customer.create({ fullName: 'Existing', email: 'existing@example.invalid', avatar: oldAvatar });
+  const input = { customer: undefined, customerId: owner.id };
+  const avatar = async () => (await Customer.findById(owner.id)).avatar;
+  const first = await prepare(input);
+  assert.equal(await avatar(), oldAvatar);
+  await complete(first);
+  assert.equal(await avatar(), oldAvatar);
+  assert.equal((await post('issue/cancel', { cardId: first.cardId })).status, 200);
+  assert.equal(await avatar(), oldAvatar);
+  const second = await prepare(input);
+  await complete(second);
+  assert.equal((await post('issue/finish', { cardId: second.cardId })).status, 200);
+  assert.equal(await avatar(), 'https://res.cloudinary.com/fixture/photo.jpg');
+});
 it('foreign issuer cannot INIT finish cancel or sign draft',async()=>{const r=await prepare();for(const endpoint of ['init-confirm','finish','cancel'])assert.equal((await post('issue/'+endpoint,{cardId:r.cardId,...(endpoint==='init-confirm'?{response:modulus,sw:'9000'}:{})},otherToken)).status,403);assert.equal((await post('op/sign',{opId:r.profileOpId,challenge:'AB'.repeat(16)},otherToken)).status,403);});
+it('issuance inquiry is issuer-bound and recovers persisted finish without returning a PIN',async()=>{
+  const requestId='9A'.repeat(16);
+  const prepared=await prepare({requestId});
+  const scope={requestId};
+  assert.equal((await post('issue/status',scope,otherToken)).status,404);
+  assert.equal((await post('issue/status',scope)).state,'ready');
+  await complete(prepared);
+  assert.equal((await post('issue/status',scope)).canFinish,true);
+  await post('issue/finish',{cardId:prepared.cardId});
+  const status=await post('issue/status',scope);
+  assert.equal(status.state,'finished');
+  assert.equal(status.cardId,prepared.cardId);
+  assert.equal(status.initialPin,undefined);
+  assert.equal(mails.length,1);
+});
 it('bad INIT SW length and invalid modulus never activate issuance',async()=>{const r=await prepare();for(const [response,sw]of [[modulus,'6F00'],['AA','9000'],['00'.repeat(128),'9000'],['AA'.repeat(128),'9000']])assert.notEqual((await post('issue/init-confirm',{cardId:r.cardId,response,sw})).code,'success');assert.equal((await Card.findOne({cardId:r.cardId})).publicKeyModulus,undefined);});
 it('invalid or oversized JPEG and missing customer email are rejected before persistence',async()=>{for(const data of [body({photoBase64:Buffer.from('not jpeg').toString('base64')}),body({photoBase64:Buffer.alloc(10081,1).toString('base64')}),body({photoBase64:Buffer.from('FFD8FFD9','hex').toString('base64')}),body({customer:{fullName:'No email'}})])assert.equal((await post('issue/prepare',data)).status,400);assert.equal(await Card.countDocuments(),0);assert.equal(await Customer.countDocuments(),0);});
 it('API rejects anonymous missing permission and cross origin requests',async()=>{assert.equal((await post('issue/prepare',body(),null)).status,401);await Role.updateOne({_id:admin.role},{$set:{permissions:[]}});assert.equal((await post('issue/prepare',body())).status,403);await Role.updateOne({_id:admin.role},{$set:{permissions:['card-issue']}});assert.equal((await post('issue/prepare',body(),token,{origin:'https://attacker.invalid'})).status,403);});

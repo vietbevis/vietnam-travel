@@ -6,10 +6,6 @@ module.exports.paymentMethod = [
     value: "money"
   },
   {
-    label: "Ví MoMo",
-    value: "momo"
-  },
-  {
     label: "ZaloPay",
     value: "zalopay"
   },
@@ -26,6 +22,10 @@ module.exports.paymentMethod = [
     value: "card"
   }
 ];
+
+// Historical records remain readable; this is never an allow-list for writes.
+module.exports.paymentMethodLabel = value => value === 'momo' ? 'MoMo (ngừng hỗ trợ)' :
+  module.exports.paymentMethod.find(item => item.value === value)?.label || 'Chưa xác định';
 
 module.exports.paymentStatus = [
   {

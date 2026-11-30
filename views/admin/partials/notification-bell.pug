@@ -1,0 +1,19 @@
+- const canReceiveWebsiteNotifications = typeof notificationEnabled === 'boolean' ? notificationEnabled : permissions.includes('order-view') || permissions.includes('card-view')
+if canReceiveWebsiteNotifications
+  .admin-notifications(data-admin-notifications data-api=`/${pathAdmin}/notification`)
+    button.admin-notification-toggle(type="button" data-notification-toggle aria-label="Thông báo quản trị" aria-expanded="false" aria-controls="admin-notification-panel")
+      i.fa-regular.fa-bell(aria-hidden="true")
+      span.admin-notification-badge(data-notification-count hidden aria-hidden="true")
+    section#admin-notification-panel.admin-notification-panel(data-notification-panel hidden aria-label="Thông báo quản trị")
+      .admin-notification-heading
+        h2 Thông báo
+        button(type="button" data-notification-close aria-label="Đóng thông báo")
+          i.fa-solid.fa-xmark(aria-hidden="true")
+      p.admin-notification-connection(data-notification-connection role="status") Đang kết nối thông báo trực tiếp…
+      p.admin-notification-status(data-notification-status role="status" aria-live="polite") Đang tải thông báo…
+      ul.admin-notification-preview(data-notification-preview aria-label="Thông báo gần đây")
+      .admin-notification-actions
+        button(type="button" data-notification-read-all disabled) Đánh dấu tất cả đã đọc
+        button(type="button" data-notification-refresh aria-label="Tải lại thông báo")
+          i.fa-solid.fa-rotate-right(aria-hidden="true")
+      a.admin-notification-all(href=`/${pathAdmin}/notification/list`) Xem toàn bộ

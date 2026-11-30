@@ -1,0 +1,48 @@
+extends ../layouts/default.pug
+
+include ../mixins/admin-list.pug
+include ../mixins/list-pagination.pug
+
+block main
+  - const listUrl = `/${pathAdmin}/notification/list`
+  h1.box-title Thông báo
+  form(method="get" action=listUrl data-admin-list data-resource="notification")
+    .section-4
+      .inner-wrap
+        .inner-item.inner-label
+          i.fa-solid.fa-filter(aria-hidden="true")
+          |  Bộ lọc
+        +listFilter('read', 'Tất cả trạng thái', [{value:'unread',label:'Chưa đọc'},{value:'read',label:'Đã đọc'}], filters.read)
+        +listReset(listUrl)
+    .section-5
+      .inner-wrap
+        +listSearch('keyword', 'Tìm kiếm thông báo', filters.keyword, pagination.limit)
+  section(data-notification-page data-api=`/${pathAdmin}/notification` aria-label="Danh sách thông báo")
+    .admin-notification-page-actions
+      p(data-notification-total)= `Chưa đọc: ${unread}`
+      button.ca-btn(type="button" data-notification-read-all disabled=!unread || !before) Đánh dấu tất cả đã đọc
+      button.ca-btn.ca-btn-grey(type="button" data-notification-refresh) Tải lại
+    p.admin-notification-status(data-notification-page-status role="status" aria-live="polite")= typeof listError !== 'undefined' ? listError : ''
+    .section-6
+      .table-2(tabindex="0" aria-label="Thông báo theo bộ lọc")
+        table
+          thead
+            tr
+              th Nội dung
+              th Thời gian
+              th Trạng thái
+              th Hành động
+          tbody(data-notification-rows)
+            each item in items
+              tr(class=item.readAt ? '' : 'admin-notification-unread')
+                td= item.message
+                td= item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'}) : 'Chưa xác định'
+                td= item.readAt ? 'Đã đọc' : 'Chưa đọc'
+                td
+                  if item.url && item.url.startsWith(`/${pathAdmin}/`)
+                    a.ca-btn(href=item.url data-notification-open=item.id data-notification-url=item.url) Xem chi tiết
+            else
+              tr
+                td(colspan="4" role="status") Không có thông báo phù hợp.
+    div(data-notification-pagination)
+      +listPagination(pagination, items.length, 'Trang thông báo')

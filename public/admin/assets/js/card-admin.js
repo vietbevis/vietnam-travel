@@ -40,6 +40,8 @@
     TOPUP_LIMIT:'Khoản nạp vượt hạn mức cho phép (tối đa 20.000.000 VNĐ mỗi lần và mỗi nhân viên mỗi ngày; số dư thẻ tối đa 50.000.000 VNĐ).',INSUFFICIENT_BALANCE:'Số dư ví khả dụng không đủ cho giao dịch này.',
     REQUEST_MISMATCH:'Yêu cầu trùng mã nhưng khác nội dung. Hãy tải lại trang và tạo yêu cầu mới.',REQUEST_TIMEOUT:'Yêu cầu quá thời gian. Hãy kiểm tra kết nối rồi thử lại; nếu đang thu tiền, hãy đối chiếu giao dịch, không thu lần nữa.',
     ISSUE_CLOSED:'Yêu cầu phát hành đã đóng. Hãy bắt đầu phát hành mới.',ISSUE_EXPIRED:'Yêu cầu phát hành đã hết hạn. Hãy bắt đầu phát hành mới.',ISSUE_INCOMPLETE:'Phát hành chưa hoàn tất. Hãy kiểm tra trạng thái thẻ trước khi thử lại.',ISSUE_PREPARING:'Yêu cầu phát hành đang được chuẩn bị. Vui lòng đợi giây lát rồi thử lại.',ISSUE_STARTED:'Yêu cầu phát hành đã bắt đầu ghi thẻ. Hãy kiểm tra trạng thái thẻ trước khi thử lại.',
+    ISSUE_NOT_FOUND:'Không tìm thấy yêu cầu phát hành của phiên này.',
+    CUSTOMER_EMAIL_EXISTS:'Email đã thuộc hồ sơ khách hàng. Hãy chọn khách có sẵn.',
     REPLACEMENT_DEFERRED:'Việc cấp lại thẻ đang chờ xử lý. Hãy hoàn tất từ thẻ nguồn.',REFUND_REQUIRED:'Thẻ còn số dư; cần xác nhận đã hoàn tiền cho khách trước khi thu hồi.',RECONCILIATION_REQUIRED:'Cần đối soát giao dịch trước khi tiếp tục. Không thu tiền lại.',SYNC_LOOP:'Đồng bộ thẻ lặp quá nhiều lần. Hãy rút thẻ, cắm lại và thử lại.',
     CHECKIN:'Không thể check-in cho vé này.',CHECKIN_WINDOW:'Chưa đến hoặc đã quá thời gian check-in của tour này.',ITEM_NOT_FOUND:'Không tìm thấy vé trong đơn hàng.',ORDER_STATE:'Trạng thái đơn hàng không cho phép thao tác này.',TICKET_GONE:'Vé không còn hiệu lực.',TICKET_NOT_WRITTEN:'Vé chưa được ghi lên thẻ. Hãy để khách đăng nhập để đồng bộ trước.',TICKET_USED:'Vé đã được sử dụng.',
     AGENT_HTTP:'Card Agent chưa sẵn sàng hoặc khe đọc không có thẻ.',AGENT_RESPONSE:'Card Agent trả về dữ liệu không hợp lệ. Hãy kiểm tra Card Agent.',AGENT_URL:'Địa chỉ Card Agent không hợp lệ.',CARD_RESPONSE:'Không đọc được thẻ. Hãy kiểm tra thẻ trong khe đọc.',
@@ -94,10 +96,11 @@
       await post('/issue/init-confirm',{cardId:prepared.cardId,response:init.data,sw:init.sw});
       await client.verifyPin(prepared.initialPin);
       await client.writeTarget(1,S.fromHex(prepared.profileHex));
-      await client.runSignedOp({opId:prepared.profileOpId,signUrl:base+'/op/sign',confirmUrl:base+'/op/confirm'});
+      await client.runSignedOp({opId:prepared.profileOpId,signUrl:base+'/op/sign',confirmUrl:base+'/op/confirm',expectedCardId:prepared.cardId,retryConfirmation:true});
       await client.writeTarget(2,photo);
-      await client.runSignedOp({opId:prepared.photoOpId,signUrl:base+'/op/sign',confirmUrl:base+'/op/confirm'});
+      await client.runSignedOp({opId:prepared.photoOpId,signUrl:base+'/op/sign',confirmUrl:base+'/op/confirm',expectedCardId:prepared.cardId,retryConfirmation:true});
       finishStarted=true;
+      options.onFinishStart?.(requestId);
       const cardId=prepared.cardId;
       let initialPin=prepared.initialPin;
       const finish=async()=>{
@@ -114,16 +117,29 @@
           // INIT, hồ sơ và ảnh đã được xác nhận. Chỉ tiếp tục finish cùng thẻ sau Step-up, không hủy hoặc phát hành lại.
           error.resumeFinish=finish;
           error.clearFinish=()=>{initialPin='';};
+          throw error;
         }
+        if(error.code!=='CARD_RELOGIN_REQUIRED'&&!options.signal?.aborted){
+          const inquiry=await post('/issue/status',{requestId}).catch(()=>null);
+          if(inquiry?.state==='finished'&&inquiry.cardId===cardId)
+            return {cardId,initialPin,emailStatus:'already-claimed'};
+        }
+        initialPin='';
         throw error;
       }
     }catch(error){
       if(error.code==='STEP_UP_REQUIRED')throw error;
+      if(finishStarted){
+        if(error.code==='CARD_RELOGIN_REQUIRED')throw error;
+        const pending=new Error('Chưa xác nhận được kết quả phát hành. Hãy kiểm tra yêu cầu đang dở.');
+        pending.pendingFinishId=requestId;
+        throw pending;
+      }
       if(prepareSent){
         let cancelled;
         try{cancelled=await post('/issue/cancel',{requestId},true);}
-        catch{const pending=new Error(finishStarted?'Chưa xác nhận được kết quả phát hành. Hãy kiểm tra trạng thái thẻ trước khi thử lại; yêu cầu hủy chưa được xác nhận.':'Phát hành bị gián đoạn; chưa xác nhận được việc hủy trên server. Hãy thử lại để đối chiếu yêu cầu trước khi bắt đầu phát hành mới.');pending.pendingRequestId=requestId;throw pending;}
-        const failure=new Error(!prepared?(error.status?errorMessage(error):'Đã hủy yêu cầu chuẩn bị chưa rõ kết quả; thẻ chưa được gửi INIT. Có thể thử lại với cùng khách hàng.'):finishStarted?'Chưa xác nhận được phát hành; server đã hủy bản ghi đang phát hành. Hãy kiểm tra thẻ và reset thẻ ảo hoặc cài lại applet trước khi thử lại.':'Phát hành chưa hoàn tất và đã hủy trên server. Hãy cài lại applet trên thẻ thật hoặc reset thẻ ảo trước khi thử lại.');
+        catch{const pending=new Error('Phát hành bị gián đoạn; chưa xác nhận được việc hủy trên server. Hãy thử lại để đối chiếu yêu cầu trước khi bắt đầu phát hành mới.');pending.pendingRequestId=requestId;throw pending;}
+        const failure=new Error(!prepared?(error.status?errorMessage(error):'Đã hủy yêu cầu chuẩn bị chưa rõ kết quả; thẻ chưa được gửi INIT. Có thể thử lại với cùng khách hàng.'):'Phát hành chưa hoàn tất và đã hủy trên server. Hãy cài lại applet trên thẻ thật hoặc reset thẻ ảo trước khi thử lại.');
         failure.recoveryCustomerId=cancelled.customerId;throw failure;
       }
       throw error;
@@ -183,7 +199,7 @@
         }
         if(!response.ok||result.code!=='success'){const error=new Error(result.message||'Yêu cầu thẻ bị từ chối.');error.status=response.status;if(typeof result.errorCode==='string')error.code=result.errorCode;throw error;}
         return result;
-      })(),new Promise((resolve,reject)=>{timeout=setTimeout(()=>{abort();reject(new Error('Hết thời gian chờ; hãy đối chiếu cùng yêu cầu, không thu tiền lần nữa.'));},15000);})]);
+      })(),new Promise((resolve,reject)=>{timeout=setTimeout(()=>{abort();reject(new Error(options.timeoutMessage || 'Hết thời gian chờ; hãy đối chiếu cùng yêu cầu, không thu tiền lần nữa.'));},15000);})]);
     }finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort);controller.abort();}
   }
   async function renewOperationStepUp(client,options){
@@ -214,10 +230,106 @@
     const result={profile:'not-requested',photo:'not-requested'};
     for(const [key,target,id,data]of [['profile',1,prepared.profileOpId,prepared.profileHex&&S.fromHex(prepared.profileHex)],['photo',2,prepared.photoOpId,bytes]]){
       if(!id)continue;
-      try{await client.writeTarget(target,data);const confirmed=await client.runSignedOp({opId:id,signUrl:base+'/op/sign',confirmUrl:base+'/op/confirm'});result[key]=confirmed.ok?'done':'failed';}
+      try{await client.writeTarget(target,data);const confirmed=await client.runSignedOp({opId:id,signUrl:base+'/op/sign',confirmUrl:base+'/op/confirm',expectedCardId:body.cardId,retryConfirmation:true});result[key]=confirmed.ok?'done':'failed';}
       catch(error){result[key]='unknown';result[key+'Message']=errorMessage(error);}
     }
     return result;
+  }
+  async function readCardFlow(cardId,options={}) {
+    const client=options.client||root.cardClient;
+    options.signal?.throwIfAborted();
+    const info=await client.openSession({expectedCardId:cardId,sync:false});
+    if(info.cardId!==cardId.toUpperCase()||info.state!==S.STATE.ACTIVE||info.cardType!==1)
+      throw new Error('Hãy cắm đúng thẻ khách hàng đang hoạt động.');
+    options.signal?.throwIfAborted();
+    options.onInfo?.(info);
+    if(info.triesRemaining===0)throw new Error('PIN đã bị khóa.');
+    if(info.mustChangePin)throw new Error('Cần đổi PIN lần đầu trước khi đọc thẻ.');
+    let pin;
+    try {
+      options.signal?.throwIfAborted();
+      pin=await client.askPin('Khách nhập PIN để đọc thẻ');
+      options.signal?.throwIfAborted();
+      await client.assertCard(cardId);
+      try { await client.verifyPin(pin); }
+      catch(error) {
+        try {
+          const current=await client.assertCard(cardId);
+          options.signal?.throwIfAborted();
+          options.onInfo?.(current);
+        } catch { /* Thẻ đã thay đổi thì giữ trạng thái đọc mới ở lần tiếp theo. */ }
+        throw error;
+      }
+    } finally { pin=''; }
+    options.signal?.throwIfAborted();
+    const photoUrl=await client.readPhotoUrl();
+    const wallet=await client.readBalance();
+    const current=await client.assertCard(cardId);
+    options.signal?.throwIfAborted();
+    options.onInfo?.(current);
+    return {photoUrl,wallet,info:current};
+  }
+  function bindCardRead() {
+    const panel=root.document.querySelector('[data-card-reader]');
+    if(!panel)return;
+    const image=panel.querySelector('[data-card-portrait-image]');
+    const empty=panel.querySelector('[data-card-portrait-empty]');
+    const message=panel.querySelector('[data-card-read-message]');
+    const button=panel.querySelector('[data-card-read]');
+    const pinStatus=panel.querySelector('[data-card-chip-pin]');
+    const balance=root.document.querySelector('[data-card-read-balance]');
+    let request;
+    function clear(text) {
+      image.hidden=true;
+      image.removeAttribute('src');
+      empty.textContent=text;
+      empty.hidden=false;
+    }
+    function clearChipInfo() {
+      clear('Cần đọc thẻ');
+      pinStatus.textContent='Chưa xác định';
+      balance.hidden=true;
+      balance.textContent='';
+    }
+    function showPin(info) {
+      pinStatus.textContent=info.triesRemaining===0 ? 'Đã khóa PIN' : info.mustChangePin ?
+        'Cần đổi PIN lần đầu' : 'Còn '+info.triesRemaining+' lần thử';
+    }
+    root.addEventListener('pagehide',()=>{
+      request?.abort();
+      root.cardClient.clearPhoto();
+      clearChipInfo();
+      if(message)message.textContent='';
+    });
+    root.addEventListener('pageshow',()=>{if(button&&!request)button.disabled=false;});
+    button?.addEventListener('click',async()=>{
+      if(request)return;
+      request=new AbortController();
+      const signal=request.signal;
+      button.disabled=true;
+      root.cardClient.clearPhoto();
+      clearChipInfo();
+      message.textContent='Giữ nguyên thẻ trong đầu đọc.';
+      try {
+        const result=await readCardFlow(panel.dataset.cardId,{signal,onInfo:showPin});
+        signal.throwIfAborted();
+        image.src=result.photoUrl;
+        await image.decode();
+        signal.throwIfAborted();
+        empty.hidden=true;
+        image.hidden=false;
+        balance.textContent='Số dư vừa đọc từ chip: '+result.wallet.balance.toLocaleString('vi-VN')+' đ';
+        balance.hidden=false;
+        message.textContent='Đã đọc thẻ.';
+      } catch(error) {
+        root.cardClient.clearPhoto();
+        clear('Cần đọc thẻ');
+        if(!signal.aborted)message.textContent=errorMessage(error,'Không thể đọc thẻ.');
+      } finally {
+        request=null;
+        button.disabled=false;
+      }
+    });
   }
   function bindProfileReplacement(){
     const document=root.document,profile=document.querySelector('[data-card-profile-form]'),replace=document.querySelector('[data-card-replace-form]');
@@ -370,13 +482,24 @@
   async function checkinScan(intent,options={}){
     const client=options.client||root.cardClient;
     if(!/^[a-fA-F0-9]{24}$/.test(intent.tourId||''))throw new Error('Hãy chọn tour cần check-in.');
-    // Spec A9: đồng bộ trước để vé pending được ghi lên thẻ; bước admin không được ký thì dừng êm.
-    const info=await client.openSession({});
+    const info=await client.openSession({sync:false});
     if(info.state!==S.STATE.ACTIVE||info.cardType!==1)throw new Error('Hãy cắm thẻ khách hàng đang hoạt động.');
     let pin;
-    try{pin=await client.askPin('Khách nhập PIN thẻ để check-in');await client.verifyPin(pin);}finally{pin='';}
+    try {
+      options.signal?.throwIfAborted();
+      pin=await client.askPin('Khách nhập PIN thẻ để check-in');
+      options.signal?.throwIfAborted();
+      await client.assertCard(info.cardId);
+      await client.verifyPin(pin);
+    } finally { pin=''; }
+    // Giữ bước đồng bộ hiện tại, sau khi khách đã nhập PIN. SELECT lại sẽ đóng phiên PIN.
+    options.signal?.throwIfAborted();
+    const synced=await client.openSession({expectedCardId:info.cardId,resumeSelected:true});
     const photoUrl=await client.readPhotoUrl(),profile=await client.readProfile(),tickets=await client.readTickets();
-    const lookup=await operationPost('/checkin/lookup',{cardId:info.cardId,tourId:intent.tourId},options);
+    await client.assertCard(info.cardId);
+    const {tourId, departureDate} = intent;
+    const lookup=await operationPost('/checkin/lookup',{cardId:info.cardId,tourId,departureDate},options);
+    await client.assertCard(info.cardId);
     // Vé hiển thị chỉ dùng được khi cả server (written) lẫn thẻ (VALID) cùng xác nhận.
     const counts = new Map();
     for (const item of lookup.items) counts.set(item.orderCode, (counts.get(item.orderCode) || 0) + 1);
@@ -387,11 +510,12 @@
         ticket.departure === item.departure && ticket.pax === item.pax);
       return { ...item, onCard: match?.status === 1, chipUsed: match?.status === 2 };
     });
-    return {cardId:info.cardId,photoUrl,profile,tickets,customer:lookup.customer,items,...(info.requiresAuth?{syncNotice:'Thẻ còn thao tác cần đồng bộ ở quầy hoặc tài khoản khách.'}:{})};
+    return {cardId:info.cardId,photoUrl,profile,tickets,customer:lookup.customer,items,...(synced.requiresAuth?{syncNotice:'Thẻ còn thao tác cần đồng bộ ở quầy hoặc tài khoản khách.'}:{})};
   }
   async function checkinUse(intent,options={}){
     const client=options.client||root.cardClient,base=options.base||'/admin/card';
-    const prepared=await operationPost('/checkin/use',{cardId:intent.cardId,orderId:intent.orderId,itemIndex:intent.itemIndex},options);
+    const {cardId, orderId, itemIndex, tourId, departureDate} = intent;
+    const prepared=await operationPost('/checkin/use',{cardId,orderId,itemIndex,tourId,departureDate},options);
     options.onPrepared?.(prepared.opId);
     const confirmed=await client.runSignedOp({
       opId:prepared.opId,signUrl:base+'/op/sign',confirmUrl:base+'/op/confirm',
@@ -405,12 +529,13 @@
     const section = document.querySelector('[data-card-checkin]');
     if (!section) return;
     const get = name => section.querySelector('[data-checkin-' + name + ']');
-    const message = get('message'), scan = get('scan'), result = get('result'), photo = get('photo');
+    const message = get('message'), scan = get('scan'), trip = get('trip'), result = get('result'), photo = get('photo');
     const button = get('confirm'), confirmationLabel = get('confirm-label'), list = get('items');
     const allLabel = get('select-all'), all = allLabel.querySelector('input'), count = get('selection');
     const labels = ['name', 'blood', 'allergies'].map(get);
-    const options = { base: section.dataset.cardBase };
+    const options = { base: section.dataset.cardBase, timeoutMessage: 'Hết thời gian chờ. Hãy quét lại để đối chiếu trạng thái vé.' };
     let busy = false, current = null, choices = [], generation = 0;
+    let scanRequest;
 
     function updateSelection() {
       const picked = choices.filter(choice => choice.input.checked);
@@ -424,7 +549,8 @@
     }
     function setBusy(value) {
       busy = value;
-      scan.disabled = all.disabled = value;
+      scan.disabled = value || !trip.value;
+      all.disabled = value;
       for (const choice of choices) choice.input.disabled = value;
       updateSelection();
     }
@@ -438,26 +564,49 @@
       list.replaceChildren();
       updateSelection();
     }
+    async function refreshBookings(run) {
+      try {
+        const response = await root.fetch(root.location.href, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+        if (!response.ok) throw new Error('Check-in list unavailable');
+        const html = new root.DOMParser().parseFromString(await response.text(), 'text/html');
+        if (run !== generation) return;
+        const selectors = ['[data-checkin-metrics]', '[data-checkin-bookings]'];
+        const updates = selectors.map(selector => html.querySelector(selector));
+        if (updates.some(update => !update)) throw new Error('Check-in list unavailable');
+        selectors.forEach((selector, index) => document.querySelector(selector).replaceWith(updates[index]));
+      } catch {
+        if (run === generation) message.textContent += ' Tải lại trang để cập nhật danh sách vé.';
+      }
+    }
     root.addEventListener('pagehide', () => {
       generation++;
+      scanRequest?.abort();
       clearResult();
       message.textContent = '';
     });
-    root.addEventListener('pageshow', event => { if (event.persisted) setBusy(false); });
+    trip.addEventListener('change', () => {
+      generation++;
+      scanRequest?.abort();
+      clearResult();
+      setBusy(busy);
+      message.textContent = trip.value ? 'Hãy quét thẻ cho chuyến vừa chọn.' : '';
+    });
     all.addEventListener('change', () => {
       for (const choice of choices) choice.input.checked = all.checked;
       updateSelection();
     });
     scan.addEventListener('click', async () => {
-      if (busy) return;
+      if (busy || !trip.value) return;
       const run = ++generation;
+      const [tourId, departureDate] = trip.value.split(':');
+      scanRequest = new AbortController();
       clearResult();
       setBusy(true);
       message.textContent = 'Đang đọc thẻ, giữ nguyên thẻ trong đầu đọc…';
       try {
-        const scanned = await checkinScan({ tourId: section.dataset.tourId }, options);
+        const scanned = await checkinScan({ tourId, departureDate }, { ...options, signal: scanRequest.signal });
         if (run !== generation) return;
-        current = scanned;
+        current = { ...scanned, tourId, departureDate };
         photo.hidden = !current.photoUrl;
         if (current.photoUrl) photo.src = current.photoUrl;
         ['fullName', 'bloodType', 'allergies'].forEach((field, index) => {
@@ -487,7 +636,7 @@
         }
         if (!current.items.length) {
           const empty = document.createElement('li');
-          empty.textContent = 'Không tìm thấy vé cho tour đã chọn.';
+          empty.textContent = 'Không tìm thấy vé cho chuyến đã chọn.';
           list.append(empty);
         }
         const pending = current.items.filter(item => item.checkinPending).length;
@@ -499,9 +648,12 @@
           'Chọn các vé cần check-in.' : 'Không có vé đủ điều kiện check-in.'].filter(Boolean).join(' ');
         result.hidden = false;
       } catch (error) {
+        root.cardClient.clearPhoto();
         if (run === generation) message.textContent = errorMessage(error, 'Không thể đọc thẻ.');
       } finally {
-        if (run === generation) setBusy(false);
+        scanRequest = null;
+        if (run !== generation) root.cardClient.clearPhoto();
+        setBusy(false);
       }
     });
     button.addEventListener('click', async () => {
@@ -509,20 +661,22 @@
       const picked = choices.filter(choice => choice.input.checked);
       if (!picked.length) return;
       const run = generation;
-      const cardId = current.cardId;
+      const {cardId, tourId, departureDate} = current;
+      const passengers = picked.reduce((sum, {item}) => sum + item.pax, 0);
       setBusy(true);
+      trip.disabled = true;
       let completed = 0;
       try {
         if (!await root.confirmTravelAction?.({
-          title: 'Xác nhận check-in', message: 'Check-in ' + picked.length + ' vé đã chọn?',
+          title: 'Xác nhận check-in', message: 'Check-in ' + picked.length + ' vé đã chọn cho ' + passengers + ' khách?',
           confirmText: 'Check-in vé', destructive: false
-        })) return;
+        }) || run !== generation) return;
         for (const { item, row } of picked) {
           if (run !== generation) return;
           message.textContent = 'Đang check-in ' + (completed + 1) + '/' + picked.length + ' vé. Giữ nguyên thẻ.';
           let prepared = false;
           try {
-            await checkinUse({ cardId, orderId: item.orderId, itemIndex: item.itemIndex }, { ...options, onPrepared: () => { prepared = true; } });
+            await checkinUse({ cardId, orderId: item.orderId, itemIndex: item.itemIndex, tourId, departureDate }, { ...options, onPrepared: () => { prepared = true; } });
           } catch (error) {
             if (run !== generation) return;
             const detail = errorMessage(error, 'Không thể check-in vé.');
@@ -533,7 +687,9 @@
             }
             choices = [];
             current = null;
+            updateSelection();
             message.textContent = 'Đã xác nhận ' + completed + '/' + picked.length + ' vé. Đã dừng các vé còn lại. Quét lại để xem trạng thái.';
+            await refreshBookings(run);
             return;
           }
           if (run !== generation) return;
@@ -543,15 +699,18 @@
         }
         clearResult();
         message.textContent = 'Đã check-in ' + completed + ' vé. Có thể quét thẻ tiếp theo.';
+        await refreshBookings(run);
       } finally {
+        trip.disabled = false;
+        setBusy(false);
         if (run === generation) {
-          setBusy(false);
           if (!current) scan.focus();
         }
       }
     });
   }
   function bind(){
+    bindCardRead();
     bindCheckin();
     bindStatus();
     bindOperations();
@@ -560,8 +719,20 @@
     const status=document.querySelector('[data-card-status]'),reauth=document.querySelector('[data-issue-step-up]'),reauthPanel=document.querySelector('[data-issue-renew-panel]');
     const preview=document.querySelector('[data-card-preview]'),pinDialog=document.querySelector('[data-card-pin-dialog]'),pin=document.querySelector('[data-card-pin]'),reset=document.querySelector('[data-card-reset]'),submit=form?.querySelector('button[type="submit"]');
     let previewUrl=null,busy=false,aborter,pendingRequestId=null,resumeFinish,clearFinish;
+    const inquiry=document.querySelector('[data-issue-inquiry]'),storageKey='travel-card-issue-finish';
+    let finishId;
+    try{finishId=root.sessionStorage.getItem(storageKey);}catch{}
+    function rememberFinish(id){
+      finishId=id;
+      try{if(id)root.sessionStorage.setItem(storageKey,id);else root.sessionStorage.removeItem(storageKey);}catch{}
+      if(inquiry)inquiry.hidden=!id;
+      if(reset)reset.disabled=Boolean(id);
+    }
     function issued(result){
+      clearFinish?.();clearFinish=null;resumeFinish=null;
+      rememberFinish(null);
       status.textContent=result.emailStatus==='failed'?'Thẻ đã hoạt động. Gửi email chưa thành công; PIN chỉ hiển thị một lần bên dưới.':'Thẻ đã hoạt động. PIN ban đầu chỉ hiển thị một lần; hãy đổi PIN khi đăng nhập.';
+      if(!result.initialPin)status.textContent='Đã xác nhận thẻ được phát hành. Kiểm tra hộp thư của chủ thẻ. Nếu chủ thẻ chưa nhận mã, dùng quy trình đặt lại PIN.';
       if(result.reloginRequired){
         status.textContent+=' Thẻ nhân viên của chính bạn đã được kích hoạt: sau khi đóng hộp PIN, bạn sẽ được đăng xuất để đăng nhập lại bằng mật khẩu và thẻ.';
         pinDialog.addEventListener('close',()=>{const base=String(form.dataset.cardBase||'/admin/card').replace(/\/card$/,'');root.fetch(base+'/account/logout',{method:'POST',credentials:'same-origin',cache:'no-store'}).catch(()=>{}).finally(()=>{root.location.href=base+'/account/login?notice=card-required';});},{once:true});
@@ -581,9 +752,39 @@
         }else status.textContent='Xác thực thành công. Đổi sang thẻ trắng ở trạng thái CREATED rồi bấm Phát hành thẻ.';
         reauthPanel.hidden=true;
       }catch(error){status.textContent=errorMessage(error);}
-      finally{busy=false;reauth.disabled=false;if(submit)submit.disabled=Boolean(resumeFinish);}
+      finally{busy=false;reauth.disabled=false;if(submit)submit.disabled=Boolean(finishId||resumeFinish);}
     });
     if(!form)return;
+    if(/^[0-9a-f]{32}$/i.test(finishId||'')){
+      rememberFinish(finishId);
+      submit.disabled=true;
+      status.textContent='Có yêu cầu phát hành đang dở. Hãy kiểm tra trước khi bắt đầu yêu cầu mới.';
+    }else finishId=null;
+    inquiry?.addEventListener('click',async()=>{
+      if(busy||!finishId)return;
+      busy=true;inquiry.disabled=true;
+      const options={base:form.dataset.cardBase};
+      try{
+        const previous=await operationPost('/issue/status',{requestId:finishId},options);
+        if(previous.state==='finished')issued({});
+        else if(previous.canFinish){
+          if(!await confirmAction('Hoàn tất phát hành','Cắm đúng thẻ đang phát hành trước khi xác nhận.','Hoàn tất'))return;
+          const card=await root.cardClient.openSession({expectedCardId:previous.cardId,sync:false});
+          if(card.cardId!==previous.cardId||card.state!==S.STATE.ACTIVE)
+            throw new Error('Hãy cắm đúng thẻ đang phát hành ở trạng thái hoạt động.');
+          const result=await operationPost('/issue/finish',{cardId:previous.cardId},options);
+          issued(result);
+          if(result.reloginRequired)root.location.href=form.dataset.cardBase.replace(/\/card$/,'')+'/account/login?notice=card-required';
+        }else if(['expired','cancelled'].includes(previous.state)){
+          rememberFinish(null);recoverCustomer(previous.customerId);
+          status.textContent='Yêu cầu trước đã đóng. Kiểm tra thẻ đang cắm trước khi tiếp tục.';
+        }else status.textContent='Yêu cầu trước chưa đủ xác nhận. Hãy kiểm tra lại trước khi phát hành mới.';
+      }catch(error){
+        if(error.code==='ISSUE_NOT_FOUND')rememberFinish(null);
+        if(error.code==='STEP_UP_REQUIRED'&&reauthPanel)reauthPanel.hidden=false;
+        status.textContent=errorMessage(error);
+      }finally{busy=false;inquiry.disabled=false;submit.disabled=Boolean(finishId||resumeFinish);}
+    });
     function recoverCustomer(customerId){
       if(!customerId)return;
       let option=Array.from(form.elements.customerId.options).find(item=>item.value===customerId);
@@ -599,7 +800,7 @@
     const cleanup=()=>{clearPin();clearFinish?.();resumeFinish=null;aborter?.abort();if(previewUrl)root.URL.revokeObjectURL(previewUrl);previewUrl=null;};
     root.addEventListener('pagehide',cleanup);
     form.addEventListener('submit',async event=>{
-      event.preventDefault();if(busy||resumeFinish||!form.reportValidity())return;
+      event.preventDefault();if(busy||resumeFinish||finishId||!form.reportValidity())return;
       clearPin();busy=true;aborter=new AbortController();submit.disabled=true;status.textContent='Đang phát hành, giữ nguyên thẻ trong đầu đọc…';
       try{
         if(pendingRequestId){
@@ -612,30 +813,35 @@
         if(body.ownerType==='staff')body.accountId=form.elements.accountId.value;
         else if(form.elements.customerId.value)body.customerId=form.elements.customerId.value;
         else{body.customer={};for(const key of ['fullName','email','phone','dob','gender','idNumber','emergencyName','emergencyPhone','bloodType','allergies'])if(form.elements[key].value)body.customer[key]=form.elements[key].value;}
-        const result=await issueFlow(body,{base:form.dataset.cardBase,signal:aborter.signal});
+        const result=await issueFlow(body,{base:form.dataset.cardBase,signal:aborter.signal,onFinishStart:rememberFinish});
         issued(result);
       }catch(error){
         if(error.pendingRequestId)pendingRequestId=error.pendingRequestId;
+        if(error.pendingFinishId)rememberFinish(error.pendingFinishId);
         recoverCustomer(error.recoveryCustomerId);
+        if(error.code==='CARD_RELOGIN_REQUIRED'){
+          root.location.href=form.dataset.cardBase.replace(/\/card$/,'')+'/account/login?notice=card-required';
+          return;
+        }
         if(error.code==='STEP_UP_REQUIRED'&&reauthPanel){
           resumeFinish=error.resumeFinish;clearFinish=error.clearFinish;reauthPanel.hidden=false;
           status.textContent=resumeFinish?'Hồ sơ và ảnh đã ghi. Cắm thẻ nhân viên để xác thực và hoàn tất chính yêu cầu này.':'Xác thực thao tác đã hết hạn. Cắm thẻ nhân viên để tiếp tục.';
         }else{
           status.textContent=errorMessage(error,'Không thể phát hành thẻ.');
         }
-      }finally{busy=false;submit.disabled=Boolean(resumeFinish);}
+      }finally{busy=false;submit.disabled=Boolean(finishId||resumeFinish);}
     });
     if(reset)root.cardClient.status().then(info=>{reset.hidden=info?.mode!=='sim';});
     reset?.addEventListener('click',async()=>{
-      if(busy)return;
+      if(busy||finishId)return;
       busy=true;reset.disabled=true;submit.disabled=true;
       try{
         if(!await confirmAction('Đặt lại thẻ mô phỏng','Thao tác xóa toàn bộ dữ liệu trong slot hiện tại. Hãy kiểm tra slot trong Card Agent trước khi thực hiện.','Đặt lại slot'))return;
         await resetSim();
         status.textContent='Đã reset thẻ ảo; có thể bắt đầu phát hành lại.';
       }catch{status.textContent='Chưa xác nhận được reset thẻ ảo. Hãy kiểm tra Card Agent.';}
-      finally{busy=false;reset.disabled=false;submit.disabled=false;}
+      finally{busy=false;reset.disabled=false;submit.disabled=Boolean(finishId||resumeFinish);}
     });
   }
-  return {errorMessage,ERROR_MESSAGES,checkinScan,checkinUse,preparePhoto,issueFlow,resetSim,statusFlow,resetPinFlow,cashTopupFlow,profileFlow,replaceFlow,bind};
+  return {errorMessage,ERROR_MESSAGES,checkinScan,checkinUse,preparePhoto,issueFlow,resetSim,statusFlow,resetPinFlow,cashTopupFlow,profileFlow,readCardFlow,replaceFlow,bind};
 }));

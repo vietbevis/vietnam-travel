@@ -48,7 +48,7 @@ block main
       .ca-layout-detail.customer-profile
         section.ca-card(aria-labelledby="customer-personal-title")
           .customer-panel-heading
-            +profileAvatar(customer.avatar, customer.fullName, 'customer-avatar')
+            +profileAvatar(customer.webAvatar || customer.avatar, customer.fullName, 'customer-avatar')
             h2.ca-card-title#customer-personal-title Thông tin cá nhân
           dl.customer-fields
             +customerField('Họ tên')

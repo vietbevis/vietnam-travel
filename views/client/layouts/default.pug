@@ -1,4 +1,5 @@
 doctype html
+- var settingWebsiteInfo = (typeof settingWebsiteInfo !== 'undefined' && settingWebsiteInfo) || {}
 html(lang="vi")
   head
     meta(charset="UTF-8")
@@ -6,12 +7,9 @@ html(lang="vi")
       content="width=device-width, initial-scale=1.0" 
       name="viewport"
       )
-    title #{pageTitle}
-    link(
-      href=settingWebsiteInfo.favicon 
-      rel="icon" 
-      type="image/x-icon"
-    )
+    title= [pageTitle, settingWebsiteInfo.websiteName].filter(Boolean).join(' | ')
+    if settingWebsiteInfo.favicon
+      link(rel="icon" href=settingWebsiteInfo.favicon)
     link(
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" 
       rel="stylesheet"

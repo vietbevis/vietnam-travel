@@ -101,7 +101,7 @@ test('the card list only offers issue to a role with card-issue', () => {
   const template = pug.compileFile('views/admin/pages/card-list.pug');
   const locals = {
     pathAdmin: 'admin', messages: {}, account: {}, cards: [], filters: {}, statusNames: {},
-    pagination: { page: 1, totalPage: 1, total: 0 }
+    pagination: require('../helpers/admin-pagination.helper').paginate({ pageSize: '20' }, 0)
   };
   assert.doesNotMatch(template({ ...locals, permissions: ['card-view'] }), /href="\/admin\/card\/issue"/);
   assert.match(template({ ...locals, permissions: ['card-view', 'card-issue'] }), /href="\/admin\/card\/issue"/);

@@ -1,4 +1,5 @@
 extends ../layouts/default.pug
+include ../mixins/bank-transfer.pug
 
 block main
   // Section 11
@@ -81,13 +82,6 @@ block main
                   )
                 label(for="methodMoney") Thanh toán tiền mặt khi đi tour
               .inner-item
-                input#methodMomo(
-                  value="momo" 
-                  name="method" 
-                  type="radio"
-                  )
-                label(for="methodMomo") Ví MoMo
-              .inner-item
                 input#methodZaloPay(
                   value="zalopay" 
                   name="method" 
@@ -117,8 +111,7 @@ block main
                     )
                   label(for="methodCard") #[i.fa-solid.fa-credit-card(aria-hidden="true")]  Ví thẻ thành viên
             .inner-info-bank
-              .inner-title Chuyển khoản ngân hàng
-              .inner-text Hãy liên hệ nhân viên để nhận thông tin thanh toán của đơn hàng.
+              +bankTransfer(settingWebsiteInfo)
           .inner-button
             button(type="submit") ĐẶT TOUR
           p(data-checkout-feedback role="status" aria-live="polite")

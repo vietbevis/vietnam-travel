@@ -1,10 +1,10 @@
 extends ../layouts/default
+include ../../admin/mixins/list-pagination.pug
 block main
   - const money = value => value.toLocaleString('vi-VN') + ' đ'
   - const dob = accountCustomer.dob ? accountCustomer.dob.toISOString().slice(0,10).replace(/-/g,'') : ''
   - const dateVN = value => value ? new Date(value).toLocaleDateString('vi-VN', { timeZone:'Asia/Ho_Chi_Minh', day:'2-digit', month:'2-digit', year:'numeric' }) : 'Chưa cập nhật'
   - const ticketLabels = { pending:'Chờ ghi thẻ', written:'Đã ghi thẻ · Chưa check-in', used:'Đã check-in', 'pending-delete':'Đã hủy · Chờ xóa khỏi thẻ', deleted:'Đã xóa khỏi thẻ' }
-  - const txLabels = { 'awaiting-payment':'Chờ thanh toán', 'pending-card':'Chờ ghi thẻ', sent:'Đang đối soát', done:'Hoàn tất', failed:'Chưa hoàn tất', reconciliation:'Đã nhận tiền · Chờ đối soát' }
   - const tierKey = String(tier.label || 'Standard').toLowerCase()
   main.card-account(data-card-account data-card-id=card.cardId data-server-balance=card.balance data-dob=dob)
     .container
@@ -30,12 +30,13 @@ block main
               .card-face-percent Giảm #{tier.percent}%
         .card-tiles
           .card-tile
-            .card-tile-label Số dư đã xác nhận
+            .card-tile-label Số dư hệ thống
             .card-tile-value
               strong(data-server-balance)= money(card.balance)
           .card-tile
-            .card-tile-label Số dư trên thẻ
+            .card-tile-label Số dư đọc từ chip
             .card-tile-value(data-card-balance) Chưa đọc thẻ
+            small.card-hint(data-card-observed)
           .card-tile
             .card-tile-label Tiền chờ ghi thẻ
             .card-tile-value(data-card-pending-total)= money(pendingCredit)
@@ -46,9 +47,9 @@ block main
         .card-alert.card-alert-info
           if latestTopup
             strong Khoản nạp online gần nhất
-            p #{money(latestTopup.amount)} · #{txLabels[latestTopup.status] || 'Chưa xác định'}
-            if latestTopup.status === 'reconciliation'
-              p Khoản đã nhận cần nhân viên đối soát. Hãy liên hệ hỗ trợ và cung cấp mã #{latestTopup.txRef}.
+            p #{money(latestTopup.amount)} · #{latestTopup.status}
+            if latestTopup.statusKey === 'reconciliation'
+              p Hãy liên hệ hỗ trợ để đối soát và cung cấp mã #{latestTopup.txRef}.
           else
             p Chưa tìm thấy khoản nạp online trên thẻ hiện tại. Sau khi cổng xác nhận, kiểm tra lại tại đây.
       p.card-alert.card-alert-info(data-customer-status role="status" aria-live="polite")
@@ -59,10 +60,10 @@ block main
           | Đồng bộ với thẻ của tôi
         p.card-hint Cắm đúng thẻ thành viên và giữ thẻ trong đầu đọc đến hết quá trình. Thao tác đồng bộ chỉ lấy khoản tiền và vé đã được hệ thống duyệt.
         dl.card-sync-summary
-          each task in [{key:'credit',label:'Tiền nạp chờ ghi'}, {key:'refund',label:'Hoàn tiền chờ ghi'}, {key:'transfer',label:'Số dư chuyển chờ ghi'}, {key:'writeTickets',label:'Vé chờ ghi'}, {key:'deleteTickets',label:'Vé chờ xóa'}, {key:'reconciliation',label:'Giao dịch cần đối soát'}]
+          each task in [{key:'credit',label:'Tiền nạp chờ ghi'}, {key:'refund',label:'Hoàn tiền chờ ghi'}, {key:'transfer',label:'Số dư chuyển chờ ghi'}, {key:'held',label:'Trong khoản chờ ghi, đang giữ vì hạn mức'}, {key:'writeTickets',label:'Vé chờ ghi'}, {key:'deleteTickets',label:'Vé chờ xóa'}, {key:'reconciliation',label:'Giao dịch cần đối soát'}, {key:'reconciliationAmount',label:'Giá trị giao dịch cần đối soát'}]
             div
               dt= task.label
-              dd(data-card-pending=task.key)= ['credit','refund','transfer'].includes(task.key) ? money(pending[task.key]) : pending[task.key]
+              dd(data-card-pending=task.key)= ['credit','refund','transfer','held','reconciliationAmount'].includes(task.key) ? money(pending[task.key]) : pending[task.key]
         .card-actions
           button.card-btn(type="button" data-card-sync)
             i.fa-solid.fa-rotate(aria-hidden="true")
@@ -89,16 +90,13 @@ block main
           h2.card-panel-title
             i.fa-solid.fa-microchip(aria-hidden="true")
             |  Dữ liệu trên thẻ
+          p.card-hint(data-card-agent role="status") Card Agent · Chưa kiểm tra
           .card-actions
             button.card-btn(type="button" data-card-read) Đọc thẻ
             button.card-btn.card-btn-outline(type="button" data-card-change-pin) Đổi PIN
           .card-person
             img.card-photo(data-card-photo alt="Ảnh chân dung đọc từ thẻ" hidden)
             dl.card-profile(data-card-profile-read)
-              each entry in [{name:'Họ tên',value:accountCustomer.fullName}, {name:'Ngày sinh',value:dateVN(accountCustomer.dob)}, {name:'Số điện thoại',value:accountCustomer.phone}, {name:'Liên hệ khẩn cấp',value:accountCustomer.emergencyName}, {name:'Số liên hệ khẩn cấp',value:accountCustomer.emergencyPhone}]
-                div
-                  dt= entry.name
-                  dd= entry.value || 'Chưa cập nhật'
           h3.card-sub-title Nhật ký giao dịch đọc từ thẻ
           p.card-hint(data-card-log-empty) Chưa đọc thẻ.
           ul.card-activity(data-card-log)
@@ -124,10 +122,21 @@ block main
         h3.card-sub-title Vé đọc được trên thẻ
         p.card-hint(data-card-tickets-empty) Chưa đọc thẻ.
         ul.card-ticket-list(data-card-tickets)
-      section.card-panel
+      section#wallet-history.card-panel
         h2.card-panel-title
           i.fa-solid.fa-clock-rotate-left(aria-hidden="true")
           |  Lịch sử giao dịch trên hệ thống
+        form.card-form(method="get" action="/account/card#wallet-history")
+          if fromTopup
+            input(type="hidden" name="from" value="topup")
+          .card-field
+            label(for="wallet-source") Nguồn giao dịch
+            select#wallet-source(name="walletSource" data-list-auto-submit)
+              option(value="") Tất cả
+              each source in wallet.sources
+                option(value=source.value selected=source.value===wallet.source)= source.label
+          noscript
+            button.card-btn.card-btn-outline(type="submit") Lọc giao dịch
         .card-table-wrap
           table.card-table
             thead
@@ -138,19 +147,23 @@ block main
                 th Số tiền
                 th Trạng thái
             tbody
-              each tx in transactions
+              each tx in wallet.transactions
                 tr
-                  td(data-label="Thời gian")= tx.createdAt.toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'})
+                  td(data-label="Thời gian")= tx.createdAt ? tx.createdAt.toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'}) : 'Chưa xác định'
                   td(data-label="Mã giao dịch")= tx.txRef
                   td(data-label="Loại")
-                    span.card-badge(class=tx.type === 'credit' ? 'card-badge-credit' : 'card-badge-debit')= tx.source === 'transfer' ? (tx.type === 'credit' ? 'Chuyển từ thẻ cũ' : 'Chuyển sang thẻ mới') : tx.type === 'credit' ? (tx.source === 'refund' ? 'Hoàn tiền' : 'Nạp') : 'Trừ'
+                    span.card-badge(class=tx.type === 'credit' ? 'card-badge-credit' : 'card-badge-debit')= tx.label
+                    if tx.previousCard
+                      p.card-hint Thẻ trước
                   td(data-label="Số tiền")= (tx.type === 'credit' ? '+' : '−') + money(tx.amount)
                   td(data-label="Trạng thái")
-                    span.card-badge(class=`card-badge-status-${tx.status}`)= txLabels[tx.status] || 'Chưa xác định'
-              if !transactions.length
+                    span.card-badge(class=`card-badge-status-${tx.statusKey}`)= tx.status
+              if !wallet.transactions.length
                 tr
                   td.card-empty(colspan="5") Chưa có giao dịch.
+        +listPagination(wallet.pagination, wallet.transactions.length, 'Trang lịch sử ví', {className:'card-wallet-pagination',fixedSize:true})
       p.card-lock-link
         a(href="/account/card-lock")
           i.fa-solid.fa-lock(aria-hidden="true")
           |  Báo mất và khóa thẻ
+  script(src="/assets/js/list-pagination.js" defer)

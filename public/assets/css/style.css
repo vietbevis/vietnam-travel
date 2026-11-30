@@ -1387,10 +1387,19 @@ input, button, textarea {
   gap: 20px;
 }
 
-.box-contact ul li a {
+.box-contact ul li a,
+.box-contact ul li .social-disabled {
   color: #fff;
   font-size: 19px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 24px;
 }
+.box-contact .social-disabled { opacity: .55; }
+.box-contact .social-zalo { width: 30px; height: 20px; object-fit: contain; filter: brightness(0) invert(1); }
+.box-contact a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 /* End Box Contact */
 
 /* Breadcrumb */
@@ -2720,7 +2729,8 @@ input[type="checkbox"] {
   color: #333333;
 }
 
-.section-12 .inner-method .inner-info-bank {
+.section-12 .inner-method .inner-info-bank,
+.section-11 .bank-transfer {
   background-color: #F3F3F3;
   border-radius: 4px;
   margin-top: 20px;
@@ -2728,23 +2738,30 @@ input[type="checkbox"] {
   display: none;
 }
 
-.section-12 .inner-method .inner-info-bank.active {
+.section-12 .inner-method .inner-info-bank.active,
+.section-11 .bank-transfer {
   display: block;
 }
 
-.section-12 .inner-method .inner-info-bank .inner-title {
+.section-12 .inner-method .inner-info-bank .inner-title,
+.section-11 .bank-transfer .inner-title {
   font-weight: 600;
   font-size: 16px;
   color: var(--color-primary);
   margin-bottom: 10px;
 }
 
-.section-12 .inner-method .inner-info-bank .inner-text {
+.section-12 .inner-method .inner-info-bank .inner-text,
+.section-11 .bank-transfer .inner-text {
   font-weight: 400;
   font-size: 14px;
   color: #4F4F4F;
   margin-bottom: 5px;
 }
+
+.bank-transfer { overflow-wrap: anywhere; }
+.bank-transfer .inner-text { margin-bottom: 8px; }
+.bank-transfer .bank-transfer-qr { display: block; width: 240px; max-width: 100%; height: auto; margin: 15px 0; }
 
 .section-12 .inner-button {
   text-align: center;

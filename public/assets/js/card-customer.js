@@ -80,17 +80,18 @@
   async function readFlow({client,cardId,serverBalance,fetch:fetcher=root.fetch.bind(root),onMismatch=()=>{}}){
     identity(await client.openSession({expectedCardId:cardId,sync:false}),cardId);
     await pin(client,'Nhập PIN để đọc thẻ');
-    let wallet=await client.readBalance(),canonical=serverBalance;
+    let wallet=await client.readBalance(),observedAt=new Date(),canonical=serverBalance;
     if(wallet.balance!==canonical){
       onMismatch(true);
       identity(await client.openSession({expectedCardId:cardId}),cardId);
       await pin(client,'Nhập lại PIN sau khi đồng bộ');
       canonical=(await cardSnapshot(fetcher)).balance;
       wallet=await client.readBalance();
+      observedAt=new Date();
     }
     const profile=await client.readProfile(),photo=await client.readPhotoUrl(),transactions=await client.readTxLog(),tickets=await client.readTickets();
     const mismatch=wallet.balance!==canonical;onMismatch(mismatch);
-    return{profile,photo,wallet,transactions,tickets,mismatch,serverBalance:canonical};
+    return{profile,photo,wallet,observedAt,transactions,tickets,mismatch,serverBalance:canonical};
   }
   async function profileFlow({client,cardId,fields,fetch:fetcher=root.fetch.bind(root)}){
     identity(await client.openSession({expectedCardId:cardId,sync:false}),cardId);
@@ -152,21 +153,42 @@
       if (more) more.hidden = true;
       if (more) more.open = false;
     }
+    function clearChipObservation(){
+      document.querySelector('[data-card-profile-read]')?.replaceChildren();
+      text('[data-card-balance]','Chưa đọc thẻ');
+      text('[data-card-observed]','');
+      for(const kind of ['log','tickets']){
+        document.querySelector(`[data-card-${kind}]`)?.replaceChildren();
+        text(`[data-card-${kind}-empty]`,'Bấm Đọc thẻ để xem dữ liệu chip hiện tại.');
+      }
+      clearChipLog();
+      const photo=document.querySelector('[data-card-photo]');
+      if(photo){photo.removeAttribute('src');photo.hidden=true;}
+      const banner=document.querySelector('[data-card-mismatch]');
+      if(banner)banner.hidden=true;
+    }
     function updateWallet(data){
       account.dataset.serverBalance=String(data.balance);
       text('strong[data-server-balance]',money(data.balance));
       text('[data-card-pending-total]',money(data.pendingCredit));
-      for(const [key,value] of Object.entries(data.pending||{}))text(`[data-card-pending="${key}"]`,['credit','refund','transfer'].includes(key)?money(value):value);
+      for(const [key,value] of Object.entries(data.pending||{}))text(`[data-card-pending="${key}"]`,['credit','refund','transfer','held','reconciliationAmount'].includes(key)?money(value):value);
     }
     function clear(){
       stale=true;
       for(const el of document.querySelectorAll('input[name="otp"], input[type="password"]'))el.value='';
-      for(const selector of ['[data-card-profile-read]','[data-card-balance]','[data-card-log]','[data-card-tickets]'])text(selector,'');
-      clearChipLog();
-      const photo=document.querySelector('[data-card-photo]');if(photo)photo.removeAttribute('src');
+      clearChipObservation();
     }
     root.addEventListener('pagehide',clear);
     root.addEventListener('pageshow',event=>{if(event.persisted){root.location.reload();}else stale=false;});
+    let agentCheck=0;
+    async function refreshAgent(){
+      if(!document.querySelector('[data-card-agent]')||!client?.status)return;
+      const check=++agentCheck;
+      const agent=await client.status().catch(()=>null);
+      if(!stale&&check===agentCheck)
+        text('[data-card-agent]',!agent?'Card Agent · Mất kết nối':agent.cardPresent?'Card Agent · Đã kết nối, có thẻ':'Card Agent · Đã kết nối, chưa có thẻ');
+    }
+    void refreshAgent();
     async function run(button,fn){if(busy)return;busy=true;if(button)button.disabled=true;if(status)status.textContent='Đang xử lý…';try{await fn();}catch(error){if(!stale&&status)status.textContent=message(error);}finally{busy=false;if(button)button.disabled=false;}}
     const pay=document.querySelector('[data-card-pay]'),payButton=document.querySelector('[data-card-pay-button]');
     if(pay&&payButton)payButton.addEventListener('click',()=>run(payButton,async()=>{
@@ -189,9 +211,8 @@
     const login=document.querySelector('[data-card-login]');if(login)login.addEventListener('click',()=>run(login,async()=>{await loginFlow({client});if(!stale)root.location.assign(login.dataset.cardLoginTarget||'/account/card');}));
     for(const logout of document.querySelectorAll('[data-card-logout]'))logout.addEventListener('click',()=>run(logout,async()=>{await post(root.fetch.bind(root),'/card-api/logout',{});if(stale)return;clear();client?.dispose();document.body.replaceChildren();root.location.replace('/account/login');}));
     const read=document.querySelector('[data-card-read]');if(read)read.addEventListener('click',()=>run(read,async()=>{
-      clearChipLog();
-      document.querySelector('[data-card-log]')?.replaceChildren();
-      text('[data-card-log-empty]', 'Chưa đọc được nhật ký chip.');
+      clearChipObservation();
+      void refreshAgent();
       const banner=document.querySelector('[data-card-mismatch]');
       const result=await readFlow({client,cardId:account.dataset.cardId,serverBalance:Number(account.dataset.serverBalance),onMismatch:value=>{if(!stale&&banner)banner.hidden=!value;}});
       if(stale)return;
@@ -206,6 +227,7 @@
       document.querySelector('[data-card-profile-read]')?.replaceChildren(...profileFields);
       const photo=document.querySelector('[data-card-photo]');if(photo&&result.photo){photo.src=result.photo;photo.hidden=false;}
       text('[data-card-balance]',money(result.wallet.balance));
+      text('[data-card-observed]','Đọc lúc '+result.observedAt.toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}));
       function transactionRow(tx) {
         const row=element('li'),icon=element('i');
         icon.className=tx.type===1?'fa-solid fa-circle-plus':'fa-solid fa-circle-minus';
@@ -239,14 +261,8 @@
       const refresh=document.querySelector('[data-card-refresh]');
       history?.replaceChildren();
       if(history)history.hidden=true;
-      clearChipLog();
-      text('[data-card-balance]','Chưa đọc lại thẻ');
-      for(const kind of ['log','tickets']){
-        document.querySelector(`[data-card-${kind}]`)?.replaceChildren();
-        text(`[data-card-${kind}-empty]`,'Bấm Đọc thẻ để xem dữ liệu chip hiện tại.');
-      }
-      const photo=document.querySelector('[data-card-photo]');
-      if(photo)photo.removeAttribute('src');
+      clearChipObservation();
+      void refreshAgent();
       const data=await walletSyncFlow({client,cardId:account.dataset.cardId,onStep:type=>{
         if(stale)return;
         history?.append(element('li',syncLabels[type]||'Đã xác nhận một bước đồng bộ.'));

@@ -39,7 +39,8 @@ test('order edit uses an explicit submit button and keeps native form data out o
 });
 test('cancelled order shows the refund transaction and its card delivery state',()=> {
   const html=render({orderDetail:{id:'a'.repeat(24),orderCode:'OD1',fullName:'Khách A',phone:'0901111111',note:'',paymentMethod:'card',paymentStatus:'paid',status:'cancel',createdAtFormat:'',items:[],subTotal:1500000,discount:0,total:1500000},refundInfo:{txRef:'AB'.repeat(8),amount:1500000,statusLabel:'Chờ ghi lên thẻ ở lần cắm thẻ tiếp theo'}});
-  assert.match(html,/Đã hoàn/);
+  assert.match(html,/Khoản hoàn tiền đơn hàng/);
+  assert.doesNotMatch(html,/Đã hoàn/);
   assert.match(html,new RegExp('ABABABABABABABAB'));
   assert.match(html,/Chờ ghi lên thẻ ở lần cắm thẻ tiếp theo/);
 });

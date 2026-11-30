@@ -25,6 +25,26 @@ block main
         label(class="inner-label" for="favicon") Favicon
         div(class="inner-upload-image" image-default=settingWebsiteInfo.favicon)
           input(type="file" id="favicon" accept="image/*" filepond-image name="favicon" data-clear-image disabled=!permissions.includes('website-edit'))
+      h2.inner-two-col.box-title Thông tin mạng xã hội
+      each social in [{ key: 'facebookUrl', label: 'Facebook' }, { key: 'youtubeUrl', label: 'YouTube' }, { key: 'zaloUrl', label: 'Zalo' }, { key: 'tiktokUrl', label: 'TikTok' }, { key: 'instagramUrl', label: 'Instagram' }]
+        .inner-group
+          label.inner-label(for=social.key)= social.label
+          input(type="url" id=social.key name=social.key value=settingWebsiteInfo[social.key] maxlength="2048" placeholder="https://..." readonly=!permissions.includes('website-edit'))
+      h2.inner-two-col.box-title Thông tin chuyển khoản ngân hàng
+      .inner-group
+        label.inner-label(for="bankAccountName") Họ và tên chủ tài khoản
+        input(type="text" id="bankAccountName" name="bankAccountName" value=settingWebsiteInfo.bankAccountName maxlength="150" readonly=!permissions.includes('website-edit'))
+      .inner-group
+        label.inner-label(for="bankAccountNumber") Số tài khoản
+        input(type="text" id="bankAccountNumber" name="bankAccountNumber" value=settingWebsiteInfo.bankAccountNumber maxlength="50" readonly=!permissions.includes('website-edit'))
+      .inner-group
+        label.inner-label(for="bankName") Ngân hàng
+        input(type="text" id="bankName" name="bankName" value=settingWebsiteInfo.bankName maxlength="150" readonly=!permissions.includes('website-edit'))
+      .inner-group
+        label.inner-label(for="bankQr") Mã QR chuyển khoản
+        .inner-upload-image(image-default=settingWebsiteInfo.bankQr)
+          input(type="file" id="bankQr" name="bankQr" accept="image/png,image/jpeg,image/webp,image/gif" filepond-image data-clear-image disabled=!permissions.includes('website-edit'))
+      p.inner-two-col Điền đủ chủ tài khoản, số tài khoản và ngân hàng để hiển thị cho khách. Tải ảnh QR của tài khoản nhận tiền và kiểm tra khớp thông tin trước khi lưu.
       if permissions.includes('website-edit')
         p.form-status.inner-two-col(data-form-status role="status")
         .inner-button.inner-two-col

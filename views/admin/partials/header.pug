@@ -2,10 +2,13 @@ include ../mixins/profile-avatar.pug
 
 header.header
   .inner-logo
-    a(href=`/${pathAdmin}/start`)
-      span KMA.
-      span Admin
+    a(href=`/${pathAdmin}/start` title=settingWebsiteInfo.websiteName || 'Quản trị')
+      if settingWebsiteInfo.logo
+        img(src=settingWebsiteInfo.logo alt=settingWebsiteInfo.websiteName || 'Quản trị')
+      else
+        span= settingWebsiteInfo.websiteName || 'Quản trị'
   .inner-wrap
+    include notification-bell.pug
     .inner-account
       +profileAvatar(account.avatar, account.fullName, 'inner-avatar')
       .inner-text

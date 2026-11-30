@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const schema = new mongoose.Schema({
   fullName:String,
   email:{type:String,required:true},
+  authEpoch:{type:Number,default:0,min:0,validate:Number.isSafeInteger},
   phone:String,
   dob:Date,
   gender:{type:String,enum:['male','female','other']},

@@ -18,6 +18,7 @@ const { isPublicCategory } = require("../../helpers/category.helper");
 const access = require("../../helpers/checkout-access.helper");
 const walletHold = require("../../helpers/wallet-hold.helper");
 const { unresolvedFilter } = require("../../helpers/card-op.helper");
+const businessNotifications = require('../../helpers/admin-business-notification.helper');
 
 const checkoutId = value => typeof value === "string" && /^[a-f0-9]{24}$/i.test(value);
 const validQuantity = value => Number.isSafeInteger(value) && value >= 0;
@@ -209,6 +210,7 @@ module.exports.createPost = async (req, res) => {
         paymentStatus: "unpaid", status: "initial"
       });
       await record.save({ session });
+      await businessNotifications.order('order-new', record, session);
     }, { writeConcern: { w: "majority" } });
 
     return replayed ? replayOrder(res, record, fingerprint) : replyOrder(res, record, false);
@@ -259,7 +261,7 @@ module.exports.success = async (req, res) => {
       return res.redirect("/");
     }
 
-    orderDetail.paymentMethodName = variableConfig.paymentMethod.find(item => item.value === orderDetail.paymentMethod)?.label || "Chưa xác định";
+    orderDetail.paymentMethodName = variableConfig.paymentMethodLabel(orderDetail.paymentMethod);
 
     orderDetail.paymentStatusName = variableConfig.paymentStatus.find(item => item.value === orderDetail.paymentStatus)?.label || "Chưa xác định";
 

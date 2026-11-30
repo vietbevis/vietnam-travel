@@ -5,11 +5,12 @@ const adminToken = require('../../helpers/admin-token.helper');
 const { newPassword } = require('../../validates/admin/credential-fields');
 const { parseImageChanges, applyImageChange } = require('../../helpers/image-change.helper');
 const { discardNewFormImages, writeWithFormImages } = require('../../middlewares/admin/image-upload.middleware');
+const Card = require('../../models/card.model');
 
 const personalFields = Joi.object({
   fullName: Joi.string().trim().min(1).max(100),
   email: Joi.string().trim().email({ tlds: { allow: false } }).max(254),
-  phone: Joi.string().trim().max(25).pattern(/^\+?[0-9 .()-]+$/).custom((value, helpers) =>
+  phone: Joi.string().trim().allow('').max(25).pattern(/^\+?[0-9 .()-]+$/).custom((value, helpers) =>
     value.replace(/\D/g, '').length >= 7 ? value : helpers.error('string.pattern.base')),
   imageChanges: Joi.string().max(16000),
   avatar: Joi.valid('', 'null', null).strip()
@@ -23,7 +24,13 @@ const passwordFields = Joi.object({
 
 const flashFailure = (res, status, message) => res.status(status).json({ code: 'error', message });
 
-module.exports.edit = (req, res) => res.render('admin/pages/profile-edit', { pageTitle: 'Thông tin cá nhân' });
+module.exports.edit = async (req, res) => {
+  const id = String(req.account.id);
+  const cards = await Card.find({ cardType: 'staff', ownerId: new RegExp('^' + id + '$', 'i') })
+    .select('cardId status issuedAt activatedAt isCurrent').sort({ createdAt: -1, _id: -1 }).lean();
+  const staffCard = cards.find(card => ['issuing', 'active', 'locked'].includes(card.status)) || cards[0] || null;
+  return res.render('admin/pages/profile-edit', { pageTitle: 'Thông tin cá nhân', staffCard });
+};
 
 module.exports.editPatch = async (req, res) => {
   const reject = async (status, message) => {

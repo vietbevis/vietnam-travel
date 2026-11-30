@@ -14,7 +14,8 @@ body {
   margin: 0;
 }
 
-:focus-visible { outline: 3px solid #2b5ac6; outline-offset: 3px; }
+:focus-visible:not(input):not(select):not(textarea) { outline: 3px solid #2b5ac6; outline-offset: 3px; }
+input, select, textarea { outline: none; }
 button:disabled { cursor: not-allowed; }
 .travel-inline-notice { position: fixed; z-index: 10001; inset: auto 16px 16px; width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; padding: 12px 18px; border-radius: 10px; background: #193575; color: #fff; }
 .section-10 > i { color: #2b5ac6; font-size: 44px; }
@@ -983,7 +984,8 @@ input[type="checkbox"] {
   width: 110px;
 }
 
-.section-4 .inner-reset {
+.section-4 .inner-reset,
+.section-5 .inner-change-status .inner-item.inner-reset {
   font-weight: 600;
   color: #EA0234;
   cursor: pointer;
@@ -1277,8 +1279,16 @@ input[type="checkbox"] {
 /* Section 7 */
 .section-7 {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 20px;
+}
+
+.section-7 label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .section-7 .inner-label {

@@ -1,7 +1,7 @@
 const Tx=require('../models/card-transaction.model');
 const tickets=require('./ticket.helper');
 const log=require('./card-log.helper');
-const CHIP_MAX_BALANCE=50000000;
+const {MAX_BALANCE:CHIP_MAX_BALANCE}=require('./wallet-rule.helper');
 // Credit làm số dư chip vượt 50 000 000 sẽ bị applet từ chối (6F11) và kẹt thẻ ở bước khôi phục biên nhận:
 // không bao giờ lập kế hoạch ký, để nguyên pending-card chờ đối soát thủ công và ghi nhật ký đúng một lần.
 async function holdOverCapCredits(card,room) {

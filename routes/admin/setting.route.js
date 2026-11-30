@@ -16,7 +16,8 @@ router.patch(
   upload.fields(
     [
       { name: 'logo', maxCount: 1 },
-      { name: 'favicon', maxCount: 1 }
+      { name: 'favicon', maxCount: 1 },
+      { name: 'bankQr', maxCount: 1 }
     ]
   ),
   asyncRoute(storeImages),
@@ -46,6 +47,10 @@ router.patch(
   asyncRoute(settingController.accountAdminEditPatch)
 )
 
+router.patch('/account-admin/status/:id', requirePermission('account-admin-edit'), requireObjectId, asyncRoute(settingController.accountAdminStatusPatch));
+router.patch('/account-admin/status/:id/:status', requirePermission('account-admin-edit'), requireObjectId, asyncRoute(settingController.accountAdminStatusPatch));
+router.patch('/account-admin/delete/:id', requirePermission('account-admin-delete'), requireObjectId, asyncRoute(settingController.accountAdminDelete));
+
 router.get('/role/list', requirePermission('role-view'), asyncRoute(settingController.roleList))
 
 router.get('/role/create', requirePermission('role-create'), asyncRoute(settingController.roleCreate))
@@ -55,5 +60,6 @@ router.post('/role/create', requirePermission('role-create'), asyncRoute(setting
 router.get('/role/edit/:id', requirePermission('role-edit'), requireObjectId, asyncRoute(settingController.roleEdit))
 
 router.patch('/role/edit/:id', requirePermission('role-edit'), requireObjectId, asyncRoute(settingController.roleEditPatch))
+router.patch('/role/delete/:id', requirePermission('role-delete'), requireObjectId, asyncRoute(settingController.roleDelete));
 
 module.exports = router;

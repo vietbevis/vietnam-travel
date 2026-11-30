@@ -14,12 +14,16 @@ mixin listDates(label, filters, legacy)
     span(aria-hidden="true") -
     input(type="date" name="endDate" value=filters.endDate aria-label=`Đến ngày ${label}` data-list-filter filter-end-date=legacy)
 
-mixin listSearch(field, label, value, pageSize, legacy)
+mixin listDate(field, label, value)
+  .inner-item.inner-date
+    input(type="date" name=field value=value aria-label=label data-list-filter)
+
+mixin listSearch(field, label, value, pageSize, legacy, maxLength)
   .inner-search
     button(type="submit" aria-label=label)
       i.fa-solid.fa-magnifying-glass(aria-hidden="true")
-    input(type="search" name=field value=value maxlength="100" placeholder=label aria-label=label search=legacy)
-    if pageSize !== 10
+    input(type="search" name=field value=value maxlength=maxLength || 100 placeholder=label aria-label=label search=legacy)
+    if pageSize && pageSize !== 10
       input(type="hidden" name="pageSize" value=pageSize)
 
 mixin listBulk(url, options, count, legacy)

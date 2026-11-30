@@ -1,5 +1,7 @@
 # Hướng dẫn test tay thẻ thông minh (Vietnam Travel)
 
+Nghiệm thu G4 dùng fixture độc lập với website 3302 và Agent 32033. Dùng tài khoản, thẻ và lệnh khởi động trong hướng dẫn G4. [Sáu nhóm G4](../MANUAL_TEST_GUIDE.md#g4--nghiệm-thu-smart-card) · [Ba nhóm G4.1 FIX](../MANUAL_TEST_GUIDE.md#g41-fix--nghiệm-thu-bổ-sung)
+
 Web test: `http://localhost:3002`. Bắt đầu từ [00-tong-quan.md](00-tong-quan.md). Slot: 0 NV, 1 khách A, 2 thẻ cấp lại, 3 khách B.
 
 | File | Chức năng | Ai thực hiện | Phụ thuộc |

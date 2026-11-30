@@ -15,7 +15,7 @@ Chủ dự án đã xác nhận chốt G1, gồm 6/6 nhóm G1.8, 4/4 nhóm G1.9 
 | G1.5 | Đã nghiệm thu trong phạm vi G1 | `admin-pagination.helper.js`, `list-pagination.pug`, `category.controller.js`, Admin JS. Áp dụng cho danh mục và giữ các trang còn lại cho G2–G5. |
 | G1.6 | Đã nghiệm thu trong phạm vi G1 | Kiểm kê Role chỉ đọc, ánh xạ và rollback trên fixture, guest cookie, checkout intent 24 giờ, tra đơn khi mất phản hồi. Có script khởi động/dừng fixture riêng và regression mới. |
 
-G5 sẽ triển khai thông báo Admin N01. G6 sẽ triển khai lịch sử đơn của khách đã xác thực bằng thẻ N02. Console N03 đã được nghiệm thu ở phạm vi hiện có. N04 giữ nghiệp vụ đối soát hiện tại, mọi quy trình ngoại lệ mới chờ duyệt riêng.
+G5 đã triển khai và kiểm thử thông báo Admin N01 trên fixture, chờ owner acceptance riêng. G6 sẽ triển khai lịch sử đơn của khách đã xác thực bằng thẻ N02 khi được duyệt. Console N03 đã được nghiệm thu ở phạm vi hiện có. N04 giữ nghiệp vụ đối soát hiện tại, mọi quy trình ngoại lệ mới chờ duyệt riêng.
 
 Mốc đã duyệt G1.1–G1.5 giữ 869 PASS. G1.6 có kết quả theo suite riêng và hướng dẫn khởi động fixture. Chủ dự án đã xác nhận chốt G1. Giữ mốc ưu tiên các kịch bản Smart Card cho buổi báo cáo 05/12/2026. [Báo cáo G1.6](PROJECT_TEST_REPORT.md#hồi-quy-g16) · [Hướng dẫn nghiệm thu](MANUAL_TEST_GUIDE.md#g16--môi-trường-nghiệm-thu-riêng)
 
@@ -128,21 +128,35 @@ Chủ dự án đã xác nhận 6/6 nhóm G1.8 trong luồng thường. Bằng c
 | G4.3 Ví, hoàn tiền và đối soát | Giữ `card-op`, `card-sync`, unique refund, receipt và transaction. Hoàn thiện nhãn quyền hạn và trạng thái chuỗi hoàn sau cấp lại. Đồng bộ Client/Admin với `wallet-rule`. | Giá trị nhận/ghi chip, reconciliation và cap held được trình bày rõ. Test đồng thời, mất confirm, cap, cấp lại, chống hoàn/trừ hai lần, callback già và audit rollback. Sandbox ngoài luồng mock riêng. |
 | G4.4 Vé và check-in | Dùng `ticket.helper`, `card-checkin`, template và thống kê hiện tại. Nối thêm lọc theo chuyến/ngày/mã đơn/khách. | Một vé có thể đại diện nhiều khách. Kiểm đúng thẻ/đơn/ngày, lặp, vé hủy hoặc chưa trả, check-in song song hủy. |
 | G4.5 Danh sách/chi tiết/nhật ký | Tái dùng list G1, `card-badge.pug`, `card-admin.css`, template của `da858a9`. Giữ hai trục status server/PIN. | Status VIP/khóa/PIN chưa xác định hiện đúng dữ liệu, chi tiết log read-only, không render bí mật, tổng và trang đúng. |
-| G4.6 Khách tự sửa định danh và đổi email · BUG-G17-003 / MEM-04 | Mở rộng hồ sơ khách đang có theo chính sách PIN khi đổi ngày sinh, ghi định danh đúng thẻ và xác minh email mới qua OTP. Duyệt quy trình khi mất quyền truy cập email cũ và bảo toàn khóa thẻ mất. | Kiểm hai tab, phiên/thẻ cũ, mất kết quả ghi, UTF-8/giới hạn byte, email chuẩn hóa duy nhất, OTP sai/hết hạn/dùng lại và báo mất sau đổi email. [Điều kiện kỹ thuật G4](G1_9_REPORT.md#hồ-sơ-định-danh-và-email-chuyển-sang-g4) |
+| G4.6 Hồ sơ khách và đổi email · BUG-G17-003 / MEM-04 | Giữ đổi email hai OTP, liên hệ chip và ảnh web. Khách tự sửa họ tên/ngày sinh/ảnh chân dung chip đã **REMOVED_BY_OWNER ngày30/11/2026**, không triển khai giao thức/capability mới cho phần này. Client chỉ đọc; cần cập nhật liên hệ Admin. | Kiểm đúng chủ/thẻ, email canonical/OTP/session và quyền cập nhật thông tin định danh qua Admin. Phần tự sửa chip đã rút khỏi roadmap, không chuyển sang giai đoạn sau. |
 
-**Gate G4** Java/Agent, unit Node và integration đều có log; QA browser theo các kịch bản Smart Card. Việc kiểm thẻ PC/SC, email thật, sandbox và demo hiện hữu được ghi riêng khi có xác nhận.
+**Gate G4** Chủ dự án xác nhận PASS 6/6 nhóm G4 đã bàn giao, gồm đổi email. Phần G4.1 FIX còn lại chờ nghiệm thu riêng; tự sửa định danh chip và thiết kế mở rộng liên quan đã REMOVED_BY_OWNER, không còn điều kiện chặn phải xử lý. Giữ mọi guard/Admin update hiện hữu. [Báo cáo G4.1 FIX](G4_1_FIX_REPORT.md)
 
 ## G5 · Admin còn lại
 
-- Nối bộ lọc/page và case duplicate cho liên hệ. Chốt xóa riêng/bulk và retention trước khi nối nút xóa.
-- Làm việc theo G1 cho website settings, account/role/profile và Auth. Giữ thuộc tính giao diện đã hoạt động. Kiểm ảnh CDN với mock trước, cập nhật cấu hình thấy ở Client và Admin, không vô hiệu quản trị viên cuối hoặc bỏ qua `cardRequired`.
-- Kiểm nav, tab, focus và 404/403 trên desktop/mobile. Triển khai N01 theo quyền người nhận cho các sự kiện đã duyệt, gồm unread, đọc, đánh dấu tất cả và chống trùng.
+**Được chủ dự án duyệt triển khai đủ 10 nhóm ngày30/11/2026. IMPLEMENTED, TESTED trên fixture; lượt mới nhất Node/Mongo774 PASS,0 FAIL,0 SKIP, Pug76/76; chờ nghiệm thu riêng, chưa commit/push hoặc G6.** Mốc ban đầu1.059 PASS gồm297 ca Java giữ làm bằng chứng lịch sử. [Báo cáo](G5_REPORT.md) · [Guide10 nhóm](MANUAL_TEST_GUIDE.md#g5--nghiệm-thu-10-nhóm-admin-và-thông-báo) · [Kiểm kê quyền](G5_PERMISSION_AUDIT.md).
+
+- Liên hệ dùng canonical email/lock/unique partial key, tìm/lọc ngày/paging và xóa mềm một/bulk theo quyền explicit. Đăng ký lại khôi phục bản ghi cũ, legacy ambiguity fail closed.
+- Cấu hình dùng chung Admin/Auth/Client. Account/Role/Profile/Auth giữ guard cũ, thêm search/filter/paging/delete, member count, metadata thẻ và khóa Role/Account chống race. Không tự cấp quyền mới qua fallback G1, không bỏ cardRequired hoặc làm mất quản trị viên cuối.
+- Bổ sung G5 theo yêu cầu30/11: 5 URL mạng xã hội và họ tên/số tài khoản/ngân hàng/QR trong cấu hình, Client5 icon và hướng dẫn chuyển khoản ở giỏ/đơn thuộc khách. Không tự xác nhận tiền từ QR. MoMo **REMOVED_BY_OWNER**, bỏ tạo/đổi mới, giữ tra cứu đơn lịch sử, không chuyển sang G6/backlog. [Báo cáo](G5_REPORT.md#bổ-sung-mạng-xã-hội-và-chuyển-khoản--30112026).
+- N01 lưu event bền cùng nghiệp vụ, fan-out/readAt riêng theo người nhận, Socket.IO cookie/same-origin/current permissions và reconnect DB. Hoàn tiền pending khác receipt-completed; watch đối soát không đổi protocol thẻ. Guest legacy paid CAS dùng embedded outbox nguyên tử để giữ hỗ trợ standalone hiện hữu.
+- UI dùng mixin/JS/CSS G2. Browser fixture đã có57 routes ×6 viewports và18 nhóm action360/1440; scope provider mock/source synthetic ghi riêng. Full suite và review ghi trong báo cáo test; chủ dự án chưa nghiệm thu G5.
+- Script audit email/index chỉ đọc, không nạp `.env` và chỉ nhận URI tường minh. Demo/Role thật/backfill/migration/physical-card/provider thật NOT_RUN; triển khai dữ liệu thật cần review/duyệt riêng theo gate hiện hữu.
 
 ## G6 · Client
 
 - Thống nhất Home/Category/Search/Detail với rule hiển thị tổ tiên active, ngày/giá/số lượng hợp lệ. Nối trạng thái rỗng, lỗi và trang thật. Giữ Pug, CSS, product mixin.
 - Rà giỏ, tăng/giảm/xóa, autofill, gửi đơn lỗi/retry và điều hướng sau success. Giữ giỏ khi lỗi có thể phục hồi, xác minh trình duyệt sau khi loại nạp lặp script, kiểm từ trang chi tiết đến cổng bằng fixture/mock.
 - Triển khai N02 cho khách đăng nhập bằng thẻ để xem đơn, thanh toán, hoàn tiền và vé thuộc sở hữu. Tái sử dụng scope ownership G1.6. Khôi phục guest ở thiết bị khác chỉ tiếp tục sau khi có kênh liên hệ xác minh.
+
+## G6.5 · Hỗ trợ khách hàng
+
+**PLANNED** sau G6 và trước nghiệm thu G7, theo xác nhận 29/11/2026.
+
+- Chat Socket.IO theo phiên hỗ trợ, lưu lịch sử tin nhắn, khôi phục khi kết nối lại và phân công nhân viên nhận xử lý.
+- Gọi thoại LiveKit theo phiên hỗ trợ. Khách và nhân viên được cấp quyền tham gia phòng phù hợp với phân công. Phạm vi gọi là âm thanh trực tiếp, với trạng thái mời, tham gia, bỏ lỡ và kết thúc cuộc gọi.
+- Lưu và kiểm quyền đọc tệp đính kèm theo phiên, ghi nhận lịch sử và gửi thông báo cho người liên quan. Kiểm quyền ở API, sự kiện socket, tải tệp và cấp quyền tham gia phòng.
+- Khi triển khai, nghiệm thu phiên có nhiều vai trò, đổi phân công, kết nối lại, chặn truy cập chéo phiên và vòng đời gọi thoại trên fixture. Video và ghi âm nằm ngoài phạm vi G6.5.
 
 ## G7 · Nghiệm thu toàn hệ thống
 

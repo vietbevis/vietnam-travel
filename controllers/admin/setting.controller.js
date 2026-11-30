@@ -8,6 +8,10 @@ const { isCategoryId: isId } = require("../../helpers/category.helper");
 const { loginEmail, newPassword } = require("../../validates/admin/credential-fields");
 const { parseImageChanges, applyImageChange } = require("../../helpers/image-change.helper");
 const { discardNewFormImages, writeWithFormImages } = require("../../middlewares/admin/image-upload.middleware");
+const Card = require('../../models/card.model');
+const { lockRole, lockAccount } = require('../../helpers/admin-write-lock.helper');
+const { emailKey, emailMatch, lockEmail } = require('../../helpers/admin-email.helper');
+const { paginate } = require('../../helpers/admin-pagination.helper');
 
 const permissionConfig = require("../../config/permission");
 const hasPermission = permissionConfig.hasPermission;
@@ -17,8 +21,31 @@ const canDelegate = (actor, values) => values.every(value => hasPermission(actor
   permissionConfig.effectivePermissions(values).every(value => hasPermission(actor, value));
 const canManageRole = (actor, values = []) => canDelegate(actor, values) && (!isManager(values) || isManager(actor));
 const roleRef = id => new RegExp("^" + id + "$", "i");
-const emailRef = email => new RegExp("^" + email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i");
+const literal = value => new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+const textQuery = (value, max = 100) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+const currentCardStatuses = ['issuing', 'active', 'locked'];
+const cardFields = 'cardId status ownerId issuedAt activatedAt isCurrent';
+const cardState = cards => cards.find(card => currentCardStatuses.includes(card.status)) || cards[0] || null;
 const reject = (res, message) => res.json({ code: "error", message });
+
+async function actorAtWrite(req, session) {
+  // Requests authenticated by middleware have a Role. Lock both current
+  // documents so a simultaneous revoke cannot authorize a stale mutation.
+  if (!isId(req.account.role)) return req.permissions || [];
+  const actor = await lockAccount(String(req.account.id), session);
+  if (!actor || actor.deleted || actor.status !== 'active' || !isId(actor.role)) return [];
+  if ((actor.sessionVersion ?? 0) !== (req.account.sessionVersion ?? 0) || actor.email !== req.account.email) return [];
+  const context = require('../../helpers/admin-token.helper').context(req);
+  if (context?.decoded.exp !== undefined && context.decoded.exp * 1000 <= Date.now()) return [];
+  if (context && (actor.cardRequired || context.decoded.cardId !== undefined)) {
+    const bound = await Card.findOneAndUpdate({ cardId: context.decoded.cardId, ownerId: String(actor._id),
+      cardType: 'staff', status: 'active', isCurrent: true }, { $inc: { __v: 1 } }, { session, new: true });
+    if (!bound) return [];
+  }
+  const role = await lockRole(actor.role, session);
+  if (!role || role.deleted) return [];
+  return permissionConfig.effectivePermissions(role.permissions).filter(value => hasPermission(req.permissions, value));
+}
 
 async function transaction(work) {
   const session = await mongoose.startSession();
@@ -39,14 +66,26 @@ async function canRemoveManagers(session, affected) {
   return true;
 }
 
+const { safeWebsiteUrl } = require('../../helpers/website-url.helper');
+const socialUrl = Joi.string().trim().max(2048).allow('').custom((value, helpers) =>
+  !value || safeWebsiteUrl(value) ? value : helpers.error('any.invalid'));
 const websiteFields = Joi.object({
   websiteName: Joi.string().trim().max(150).allow(''),
   email: Joi.string().trim().email({ tlds: { allow: false } }).max(254).allow(''),
   phone: Joi.string().trim().max(30).allow(''),
   address: Joi.string().trim().max(300).allow(''),
+  facebookUrl: socialUrl,
+  youtubeUrl: socialUrl,
+  zaloUrl: socialUrl,
+  tiktokUrl: socialUrl,
+  instagramUrl: socialUrl,
+  bankAccountName: Joi.string().trim().max(150).allow(''),
+  bankAccountNumber: Joi.string().trim().max(50).allow(''),
+  bankName: Joi.string().trim().max(150).allow(''),
   imageChanges: Joi.string().max(16000),
   logo: Joi.valid('', 'null', null).strip(),
-  favicon: Joi.valid('', 'null', null).strip()
+  favicon: Joi.valid('', 'null', null).strip(),
+  bankQr: Joi.valid('', 'null', null).strip()
 }).unknown(false);
 
 module.exports.list = async (req, res) => {
@@ -73,11 +112,11 @@ module.exports.websiteInfoPatch = async (req, res) => {
   if (error) return rejectImage(200, "Thông tin website không hợp lệ.");
   const settingWebsiteInfo = await writeWithFormImages(req, () => SettingWebsiteInfo.findOne({}));
   const { imageChanges, ...update } = value;
-  const changes = parseImageChanges(imageChanges, ['logo', 'favicon']);
+  const changes = parseImageChanges(imageChanges, ['logo', 'favicon', 'bankQr']);
   if (!changes) return rejectImage(400, 'Yêu cầu cập nhật ảnh không hợp lệ.');
   const filter = { _id: settingWebsiteInfo?.id };
   const conflict = () => rejectImage(409, 'Ảnh đã thay đổi. Vui lòng tải lại trang.');
-  for (const name of ['logo', 'favicon']) {
+  for (const name of ['logo', 'favicon', 'bankQr']) {
     if (!applyImageChange({ name, changes, file: req.files?.[name]?.[0], current: settingWebsiteInfo, filter, update })) {
       return conflict();
     }
@@ -98,27 +137,49 @@ module.exports.websiteInfoPatch = async (req, res) => {
 }
 
 module.exports.accountAdminList = async (req, res) => {
-  const { paginate } = require("../../helpers/admin-pagination.helper");
   const filter = { deleted: false };
+  const filters = {
+    keyword: textQuery(req.query.keyword), status: textQuery(req.query.status),
+    role: isId(req.query.role) ? req.query.role.toLowerCase() : '',
+    positionCompany: textQuery(req.query.positionCompany, 100), cardState: textQuery(req.query.cardState)
+  };
+  if (filters.keyword) filter.$or = ['fullName', 'email', 'phone'].map(key => ({ [key]: literal(filters.keyword) }));
+  if (['initial', 'active', 'inactive'].includes(filters.status)) filter.status = filters.status;
+  if (filters.role) filter.role = roleRef(filters.role);
+  if (filters.positionCompany) filter.positionCompany = filters.positionCompany;
+  if (['never', 'history', ...currentCardStatuses].includes(filters.cardState)) {
+    const cards = await Card.find({ cardType: 'staff' }).select('ownerId status').lean();
+    const states = new Map();
+    for (const card of cards) {
+      const key = String(card.ownerId).toLowerCase();
+      const state = states.get(key);
+      if (!state || currentCardStatuses.includes(card.status)) states.set(key, card.status);
+    }
+    const ids = [...states].filter(([, status]) => filters.cardState === 'never' ||
+      (filters.cardState === 'history' ? !currentCardStatuses.includes(status) : status === filters.cardState))
+      .map(([id]) => id).filter(isId);
+    filter._id = filters.cardState === 'never' ? { $nin: ids } : { $in: ids };
+  }
   const pagination = paginate(req.query, await AccountAdmin.countDocuments(filter));
   const accountAdminList = await AccountAdmin
-    .find(filter).sort({ createdAt: "desc", _id: "desc" }).skip(pagination.skip).limit(pagination.limit);
-
-  for(const item of accountAdminList) {
-    if(item.role) {
-      const roleInfo = await Role.findOne({
-        _id: item.role
-      });
-
-      if(roleInfo) {
-        item.roleName = roleInfo.name;
-      }
-    }
+    .find(filter).select('-password').sort({ createdAt: "desc", _id: "desc" }).skip(pagination.skip).limit(pagination.limit);
+  const [roleList, positions, cards] = await Promise.all([
+    Role.find({ deleted: false }).select('name permissions').lean(),
+    AccountAdmin.distinct('positionCompany', { deleted: false }),
+    Card.find({ cardType: 'staff', ownerId: { $in: accountAdminList.map(item => roleRef(item.id)) } }).select(cardFields).sort({ createdAt: -1, _id: -1 }).lean()
+  ]);
+  const roles = new Map(roleList.map(role => [String(role._id), role]));
+  for (const item of accountAdminList) {
+    const role = roles.get(item.role?.toLowerCase());
+    item.roleName = role?.name || 'Chưa có nhóm quyền';
+    item.staffCard = cardState(cards.filter(card => card.ownerId.toLowerCase() === item.id));
+    item.subjectEditable = canManageRole(req.permissions, role?.permissions);
   }
 
   res.render("admin/pages/setting-account-admin-list", {
     pageTitle: "Tài khoản quản trị",
-    accountAdminList, pagination
+    accountAdminList, pagination, filters, roleList: roleList.map(role => ({ ...role, id: String(role._id) })),
+    positions: positions.filter(value => typeof value === 'string' && value).sort((a, b) => a.localeCompare(b, 'vi'))
   })
 }
 
@@ -145,9 +206,8 @@ const accountFormData = (body) => {
   }
   if (isId(data.role)) data.role = data.role.toLowerCase();
   if (data.email !== undefined) {
-    const checked = loginEmail.validate(data.email);
-    if (checked.error) return null;
-    data.email = checked.value;
+    data.email = emailKey(data.email);
+    if (!data.email) return null;
   }
   if (data.password && newPassword.validate(data.password, { convert: false }).error) return null;
   return data;
@@ -156,8 +216,8 @@ const accountFormData = (body) => {
 const validStatus = status => status === undefined || ["initial", "active", "inactive"].includes(status);
 const canUseRole = async (id, permissions, session) => {
   if (!isId(id)) return false;
-  const row = await Role.findOne({ _id: id, deleted: false }).select("permissions").session(session || null).lean();
-  return !!row && canManageRole(permissions, row.permissions);
+  const row = session ? await lockRole(id, session) : await Role.findOne({ _id: id, deleted: false }).select('permissions').lean();
+  return !!row && !row.deleted && canManageRole(permissions, row.permissions);
 };
 
 module.exports.accountAdminCreatePost = async (req, res) => {
@@ -173,19 +233,6 @@ module.exports.accountAdminCreatePost = async (req, res) => {
     return;
   }
 
-  const existAccount = await writeWithFormImages(req, () => AccountAdmin.findOne({
-    email: emailRef(data.email)
-  }));
-
-  if(existAccount) {
-    await discardNewFormImages(req);
-    res.json({
-      code: "error",
-      message: "Email đã tồn tại trong hệ thống!"
-    })
-    return;
-  }
-
   data.createdBy = req.account.id;
   data.updatedBy = req.account.id;
   data.avatar = req.file ? req.file.path : "";
@@ -194,8 +241,21 @@ module.exports.accountAdminCreatePost = async (req, res) => {
   const salt = await bcrypt.genSalt(10); // Tạo ra chuỗi ngẫu nhiên có 10 ký tự
   data.password = await bcrypt.hash(data.password, salt);
 
-  const newAccount = new AccountAdmin(data);
-  await writeWithFormImages(req, () => newAccount.save());
+  let message;
+  try {
+    message = await writeWithFormImages(req, () => transaction(async session => {
+      const actor = await actorAtWrite(req, session);
+      if (!hasPermission(actor, 'account-admin-create') && isId(req.account.role)) return 'Quyền tạo tài khoản đã thay đổi. Vui lòng tải lại trang.';
+      await lockEmail(data.email, session);
+      if (await AccountAdmin.exists({ email: emailMatch(data.email) }).session(session)) return 'Email đã tồn tại trong hệ thống!';
+      if (!await canUseRole(data.role, actor, session)) return 'Nhóm quyền không hợp lệ hoặc đã bị xóa.';
+      await new AccountAdmin(data).save({ session });
+    }));
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    message = 'Email vừa được sử dụng. Vui lòng kiểm tra lại.';
+  }
+  if (message) { await discardNewFormImages(req); return reject(res, message); }
 
   req.flash("success", "Tạo tài khoản quản trị thành công!");
 
@@ -236,7 +296,6 @@ module.exports.accountAdminEdit = async (req, res) => {
 
 module.exports.accountAdminEditPatch = async (req, res) => {
   const id = req.params.id;
-  const actor = req.permissions || [];
   const data = accountFormData(req.body);
   if (!isId(id) || !data || !validStatus(data.status)) {
     await discardNewFormImages(req);
@@ -250,9 +309,12 @@ module.exports.accountAdminEditPatch = async (req, res) => {
   data.updatedBy = req.account.id;
   if (data.password) data.password = await bcrypt.hash(data.password, 10);
   else delete data.password;
-  const message = await writeWithFormImages(req, () => transaction(async session => {
-    const target = await AccountAdmin.findOne({ _id: id, deleted: false }).session(session);
-    if (!target) return "Không tìm thấy tài khoản.";
+  let message;
+  try { message = await writeWithFormImages(req, () => transaction(async session => {
+    const actor = await actorAtWrite(req, session);
+    if (!hasPermission(actor, 'account-admin-edit') && isId(req.account.role)) return 'Quyền sửa tài khoản đã thay đổi. Vui lòng tải lại trang.';
+    const target = await lockAccount(id, session);
+    if (!target || target.deleted) return "Không tìm thấy tài khoản.";
     const roleChanged = data.role !== undefined && data.role !== target.role?.toLowerCase();
     const statusChanged = data.status !== undefined && data.status !== target.status;
     const emailChanged = data.email !== undefined && data.email !== target.email;
@@ -263,9 +325,12 @@ module.exports.accountAdminEditPatch = async (req, res) => {
     if (!canDelegate(actor, before?.permissions || []) || (isManager(before?.permissions) && !isManager(actor))) {
       return "Nhóm quyền hiện tại của tài khoản vượt phạm vi được quản lý.";
     }
-    if (data.role !== undefined && !await canUseRole(data.role, actor, session)) return "Nhóm quyền không hợp lệ.";
-    if (emailChanged && await AccountAdmin.exists({ _id: { $ne: id }, email: emailRef(data.email) }).session(session)) {
-      return "Email đã tồn tại trong hệ thống!";
+    if ((data.role !== undefined || data.status === 'active') && !await canUseRole(data.role ?? target.role, actor, session)) return "Nhóm quyền không hợp lệ.";
+    if (data.email !== undefined || data.status === 'active') {
+      const email = emailKey(data.email ?? target.email);
+      if (!email) return 'Email đăng nhập không hợp lệ.';
+      await lockEmail(email, session);
+      if (await AccountAdmin.exists({ _id: { $ne: id }, email: emailMatch(email) }).session(session)) return 'Email đã tồn tại trong hệ thống!';
     }
     if (statusChanged && data.status === "active" &&
         (!isId(data.role ?? target.role) || loginEmail.required().validate(data.email ?? target.email).error ||
@@ -287,7 +352,10 @@ module.exports.accountAdminEditPatch = async (req, res) => {
     }
     const result = await AccountAdmin.updateOne(filter, change, { session });
     if (!result.matchedCount) return "Ảnh hoặc tài khoản đã thay đổi. Vui lòng tải lại trang.";
-  }));
+  })); } catch (error) {
+    if (error.code !== 11000) throw error;
+    message = 'Email vừa được sử dụng. Vui lòng kiểm tra lại.';
+  }
   if (message) {
     await discardNewFormImages(req);
     return reject(res, message);
@@ -297,14 +365,21 @@ module.exports.accountAdminEditPatch = async (req, res) => {
 }
 
 module.exports.roleList = async (req, res) => {
-  const { paginate } = require("../../helpers/admin-pagination.helper");
   const filter = { deleted: false };
+  const filters = { keyword: textQuery(req.query.keyword) };
+  if (filters.keyword) filter.$or = ['name', 'description'].map(key => ({ [key]: literal(filters.keyword) }));
   const pagination = paginate(req.query, await Role.countDocuments(filter));
   const roleList = await Role.find(filter).sort({ _id: 1 }).skip(pagination.skip).limit(pagination.limit);
+  const members = await AccountAdmin.aggregate([
+    { $match: { deleted: false, role: { $in: roleList.map(role => roleRef(role.id)) } } },
+    { $group: { _id: { $toLower: '$role' }, count: { $sum: 1 } } }
+  ]);
+  const counts = new Map(members.map(row => [row._id, row.count]));
+  for (const role of roleList) { role.memberCount = counts.get(role.id) || 0; role.subjectEditable = canManageRole(req.permissions, role.permissions); }
 
   res.render("admin/pages/setting-role-list", {
     pageTitle: "Nhóm quyền",
-    roleList, pagination
+    roleList, pagination, filters
   })
 }
 
@@ -326,8 +401,12 @@ module.exports.roleCreatePost = async (req, res) => {
   const { value, error } = roleFields.validate(req.body);
   if (error || !canDelegate(req.permissions, value.permissions) ||
       (isManager(value.permissions) && !isManager(req.permissions))) return reject(res, "Nhóm quyền không hợp lệ.");
-  const newRecord = new Role({ ...value, createdBy: req.account.id, updatedBy: req.account.id });
-  await newRecord.save();
+  const message = await transaction(async session => {
+    const actor = await actorAtWrite(req, session);
+    if ((isId(req.account.role) && !hasPermission(actor, 'role-create')) || !canManageRole(actor, value.permissions)) return 'Quyền tạo nhóm quyền đã thay đổi. Vui lòng tải lại trang.';
+    await new Role({ ...value, createdBy: req.account.id, updatedBy: req.account.id }).save({ session });
+  });
+  if (message) return reject(res, message);
 
   req.flash("success", "Tạo nhóm quyền thành công!");
 
@@ -370,8 +449,11 @@ module.exports.roleEditPatch = async (req, res) => {
   if (!isId(id) || error || !canDelegate(actor, value.permissions) ||
       (isManager(value.permissions) && !isManager(actor))) return reject(res, "Nhóm quyền không hợp lệ.");
   const message = await transaction(async session => {
-    const current = await Role.findOne({ _id: id, deleted: false }).session(session);
-    if (!current || !canDelegate(actor, current.permissions) ||
+    const actor = await actorAtWrite(req, session);
+    if (!hasPermission(actor, 'role-edit') && isId(req.account.role)) return 'Quyền sửa nhóm quyền đã thay đổi. Vui lòng tải lại trang.';
+    if (!canManageRole(actor, value.permissions)) return 'Nhóm quyền vượt phạm vi được quản lý.';
+    const current = await lockRole(id, session);
+    if (!current || current.deleted || !canDelegate(actor, current.permissions) ||
         (isManager(current.permissions) && !isManager(actor))) return "Không thể sửa nhóm quyền này.";
     const changed = value.permissions.length !== current.permissions.length ||
       value.permissions.some(permission => !current.permissions.includes(permission));
@@ -389,3 +471,66 @@ module.exports.roleEditPatch = async (req, res) => {
   req.flash("success", "Cập nhật nhóm quyền thành công!");
   return res.json({ code: "success" });
 }
+
+module.exports.accountAdminStatusPatch = async (req, res) => {
+  const status = req.body?.status ?? req.params.status;
+  if (typeof status !== 'string' || !['active', 'inactive', 'initial'].includes(status)) {
+    return reject(res, 'Trạng thái tài khoản không hợp lệ.');
+  }
+  // Reuse the complete edit guard, including self, manager-set and Role locks.
+  // Keep the authenticated request identity: admin-token context is keyed by
+  // the original request in a WeakMap, including its bound card and expiry.
+  const previousBody = req.body;
+  req.body = { status };
+  try { return await module.exports.accountAdminEditPatch(req, res); }
+  finally { req.body = previousBody; }
+};
+
+module.exports.accountAdminDelete = async (req, res) => {
+  const id = req.params.id?.toLowerCase();
+  if (!isId(id)) return reject(res, 'Tài khoản không hợp lệ.');
+  if (id === String(req.account.id).toLowerCase()) return reject(res, 'Không được tự xóa tài khoản đang đăng nhập.');
+  const message = await transaction(async session => {
+    const actor = await actorAtWrite(req, session);
+    if (!hasPermission(actor, 'account-admin-delete') && isId(req.account.role)) return 'Quyền xóa tài khoản đã thay đổi. Vui lòng tải lại trang.';
+    const target = await lockAccount(id, session);
+    if (!target || target.deleted) return 'Không tìm thấy tài khoản.';
+    const role = isId(target.role) ? await Role.findOne({ _id: target.role, deleted: false }).session(session).lean() : null;
+    if (!canManageRole(actor, role?.permissions)) return 'Nhóm quyền của tài khoản vượt phạm vi được quản lý.';
+    if (await Card.exists({ cardType: 'staff', ownerId: roleRef(id), status: { $in: currentCardStatuses } }).session(session)) {
+      return 'Tài khoản có thẻ nhân viên đang phát hành hoặc còn hiệu lực. Hãy kết thúc phát hành hoặc thu hồi thẻ tại mục quản lý thẻ trước khi xóa.';
+    }
+    if (target.status === 'active' && isManager(role?.permissions) && !await canRemoveManagers(session, new Set([id]))) {
+      return 'Phải giữ ít nhất một quản trị viên có quyền quản lý hệ thống.';
+    }
+    await AccountAdmin.updateOne({ _id: id, deleted: false }, {
+      $set: { deleted: true, deletedBy: req.account.id, deletedAt: new Date(), updatedBy: req.account.id },
+      $inc: { sessionVersion: 1 }
+    }, { session });
+  });
+  if (message) return reject(res, message);
+  req.flash('success', 'Xóa tài khoản quản trị thành công!');
+  return res.json({ code: 'success' });
+};
+
+module.exports.roleDelete = async (req, res) => {
+  const id = req.params.id?.toLowerCase();
+  if (!isId(id)) return reject(res, 'Nhóm quyền không hợp lệ.');
+  if (id === req.account.role?.toLowerCase()) return reject(res, 'Không được xóa nhóm quyền của tài khoản đang đăng nhập.');
+  const message = await transaction(async session => {
+    const actor = await actorAtWrite(req, session);
+    if (!hasPermission(actor, 'role-delete') && isId(req.account.role)) return 'Quyền xóa nhóm quyền đã thay đổi. Vui lòng tải lại trang.';
+    const role = await lockRole(id, session);
+    if (!role || role.deleted) return 'Không tìm thấy nhóm quyền.';
+    if (!canManageRole(actor, role.permissions)) return 'Nhóm quyền vượt phạm vi được quản lý.';
+    if (await AccountAdmin.exists({ role: roleRef(id), deleted: false }).session(session)) {
+      return 'Nhóm quyền đang có nhân viên sử dụng. Hãy chuyển nhân viên sang nhóm quyền khác trước khi xóa.';
+    }
+    await Role.updateOne({ _id: id, deleted: false }, {
+      $set: { deleted: true, deletedBy: req.account.id, deletedAt: new Date(), updatedBy: req.account.id }
+    }, { session });
+  });
+  if (message) return reject(res, message);
+  req.flash('success', 'Xóa nhóm quyền thành công!');
+  return res.json({ code: 'success' });
+};

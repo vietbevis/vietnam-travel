@@ -3,6 +3,10 @@ const Card=require('../models/card.model');
 const A=require('./card-apdu.helper');
 const cardLog=require('./card-log.helper');
 const id=value=>typeof value==='string' && /^[a-fA-F0-9]{24}$/.test(value);
+const cancelledStatuses=['cancel','cancelled'];
+const paidOrderFilter={deleted:false,paymentStatus:'paid',status:{$nin:cancelledStatuses}};
+const activeItemFilter={'items.status':{$nin:cancelledStatuses},'items.cancelled':{$ne:true}};
+const isActiveItem=item=>Boolean(item)&&item.cancelled!==true&&!cancelledStatuses.includes(item.status);
 function ticketData(order,index) {
   const item=order.items?.[index];
   if(!item)
@@ -65,9 +69,11 @@ async function onOrderCancelled(order,actorId,session) {
 async function loadItem(card,params,type,session) {
   if(!id(params.orderId)||!Number.isSafeInteger(params.itemIndex)||params.itemIndex<0)
     throw new Error('INVALID_TICKET');
-  const order=await Order.findOne({_id:params.orderId,customerId:card.ownerId,deleted:false}).session(session||null).lean();
+  const deleting=type==='delete-ticket';
+  const order=await Order.findOne({_id:params.orderId,customerId:card.ownerId,
+    ...(deleting?{deleted:false,status:'cancel'}:paidOrderFilter)}).session(session||null).lean();
   const item=order?.items?.[params.itemIndex];
-  const valid=type==='delete-ticket'?order?.status==='cancel'&&item?.ticketStatus==='pending-delete':order?.status!=='cancel'&&order?.paymentStatus==='paid'&&item?.ticketStatus===(type==='write-ticket'?'pending':'written');
+  const valid=deleting?item?.ticketStatus==='pending-delete':isActiveItem(item)&&item.ticketStatus===(type==='write-ticket'?'pending':'written');
   if(!valid)
     throw new Error('INVALID_TICKET_STATE');
   const data=validatedData(order,params.itemIndex,type);
@@ -84,16 +90,15 @@ async function pendingItem(card,type) {
   const deleting=type==='delete-ticket';
   const orders=await Order.find({
     customerId:card.ownerId,
-    deleted:false,
-    status:deleting?'cancel':{$ne:'cancel'},
-    ...(!deleting?{paymentStatus:'paid'}:{}),
+    ...(deleting?{deleted:false,status:'cancel'}:paidOrderFilter),
     'items.ticketStatus':deleting?'pending-delete':'pending'
   }).sort({createdAt:1,_id:1}).lean();
   for(
   const order
   of orders) {
     for(let itemIndex=0;itemIndex<order.items.length;itemIndex++) {
-      if(order.items[itemIndex].ticketStatus!==(deleting?'pending-delete':'pending'))
+      const item=order.items[itemIndex];
+      if(deleting?item.ticketStatus!=='pending-delete':item.ticketStatus!=='pending'||!isActiveItem(item))
         continue;
       try {
         validatedData(order,itemIndex,type);
@@ -105,4 +110,4 @@ async function pendingItem(card,type) {
   }
   return null;
 }
-module.exports={loadItem,pendingItem,ticketData,isWithinCheckinWindow,statusOnCancel,onOrderCancelled};
+module.exports={loadItem,pendingItem,ticketData,isWithinCheckinWindow,statusOnCancel,onOrderCancelled,paidOrderFilter,activeItemFilter,isActiveItem};

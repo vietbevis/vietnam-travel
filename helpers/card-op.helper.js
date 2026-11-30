@@ -14,6 +14,8 @@ const settlement=require('./order-payment.helper');
 const log=require('./card-log.helper');
 const mail=require('./mail.helper');
 const S=require('../public/assets/js/card/card-shared');
+const notifications=require('./admin-notification.helper');
+const businessNotifications=require('./admin-business-notification.helper');
 class CardOpError extends Error{
   constructor(code) {
     super(code);
@@ -228,6 +230,8 @@ async function policy(card,op,session,creating=false) {
       const customer=await Customer.findOne({_id:card.ownerId,deleted:false,status:'active'}).session(session).lean();
       if(!customer)
         fail('OP_STATE');
+      if(op.actorType==='customer'&&(customer.authEpoch??0)!==(op.customerEpoch??0))
+        fail('OP_STATE');
       if(p.target===2)return{};
       let encoded;
       try {
@@ -279,7 +283,7 @@ function command(op,context) {
     payload
   };
 }
-async function createOp({cardId,type,params={},actorType,actorId}) {
+async function createOp({cardId,type,params={},actorType,actorId,customerEpoch}) {
   if(!hex(cardId,32)||!['admin','customer','system'].includes(actorType)||actorType!=='system'&&!objectId(actorId)||!params||typeof params!=='object'||Array.isArray(params))
     fail('OP_FORBIDDEN');
   if(actorType==='system'&&!syncTypes.includes(type))
@@ -309,7 +313,8 @@ async function createOp({cardId,type,params={},actorType,actorId}) {
       type,
       params,
       actorType,
-      actorId
+      actorId,
+      ...(type==='commit-write'&&actorType==='customer'?{customerEpoch}:{})
     };
     await policy(card,candidate,session,true);
     const [op]=await Op.create([candidate],{session});
@@ -352,7 +357,9 @@ async function signOpCore({opId,challengeHex,actorType,actorId},audit) {
     }
     // Đánh dấu vé đã được ký lệnh ghi: từ đây thẻ có thể giữ vé dù confirm bị mất; huỷ đơn sẽ phải xoá vé khỏi thẻ.
     if(op.type==='write-ticket')
-      await Order.updateOne({_id:context.order._id},{$set:{[`items.${op.params.itemIndex}.writeSignedAt`]:new Date()}},{session});
+      await Order.updateOne({_id:context.order._id},{$set:{[`items.${op.params.itemIndex}.writeSignedAt`]:new Date(),[`items.${op.params.itemIndex}.writeOpId`]:String(op._id)}},{session});
+    if(op.type==='delete-ticket')
+      await Order.updateOne({_id:context.order._id},{$set:{[`items.${op.params.itemIndex}.deleteOpId`]:String(op._id)}},{session});
     if (op.type === 'use-ticket') {
       const marker = `items.${op.params.itemIndex}.checkinOpId`;
       const claimed = await Order.updateOne({ _id: context.order._id, [marker]: { $exists: false } },
@@ -365,6 +372,10 @@ async function signOpCore({opId,challengeHex,actorType,actorId},audit) {
     const result=await Op.updateOne({_id:op._id,status:'draft',expireAt:{$gt:new Date()}},{$set:{status:'prepared',challenge:challengeHex}},{session});
     if(result.modifiedCount!==1)
       fail('OP_STATE');
+    if(['credit','debit','write-ticket','use-ticket','delete-ticket'].includes(op.type))
+      await notifications.watch({opId:String(op._id),type:op.type,cardId:card.cardId,
+        orderId:context.tx?.orderId||op.params.orderId,itemIndex:op.params.itemIndex,
+        txRef:context.tx?.txRef,deadline:op.expireAt},session);
     return{apdu};
   });
 }
@@ -448,6 +459,23 @@ async function receiptInSession({card,tx,responseHex},session) {
   if(tx.type==='debit'&&!await settlement.markOrderPaidInSession({_id:tx.orderId,total:tx.amount},'card',session))
     fail('OP_STATE');
   await Op.updateOne({_id:tx.signedOpId,status:{$in:['prepared','failed']}},{$set:{status:'done'},$unset:{'params.encryptedPin':1}},{session});
+  await notifications.resolveWatch(tx.signedOpId,session);
+  if(tx.type==='credit'&&tx.source==='refund'){
+    // Replacement carries the credit through movedFrom. Resolve its original
+    // order so receipt recovery and replacement still emit one completion.
+    let refund=tx;
+    const seen=new Set();
+    while(!refund.orderId&&hex(refund.movedFrom,16)&&!seen.has(refund.movedFrom)&&seen.size<100){
+      seen.add(refund.movedFrom);
+      const previous=await Tx.findOne({txRef:refund.movedFrom,type:'credit',source:'refund',amount:tx.amount}).session(session).lean();
+      if(!previous)break;
+      refund=previous;
+    }
+    if(objectId(refund.orderId)){
+      const order=await Order.findOne({_id:refund.orderId,refundTxRef:refund.txRef,status:'cancel',paymentMethod:'card'}).session(session).lean();
+      if(order)await businessNotifications.order('refund-completed',order,session,refund.txRef);
+    }
+  }
   return true;
 }
 async function applyReceipt(args) {
@@ -546,7 +574,8 @@ async function confirmOpCore({opId,responseHex='',sw,actorType,actorId,req},audi
           update[`${field}.checkedInBy`]=op.actorId;
         }
         const marker = `${field}.checkinOpId`;
-        await Order.updateOne({_id:context.order._id},{$set:update,...(op.type==='use-ticket'?{$unset:{[marker]:1}}:{})},{session});
+        const signedMarker=op.type==='write-ticket'?`${field}.writeOpId`:op.type==='delete-ticket'?`${field}.deleteOpId`:marker;
+        await Order.updateOne({_id:context.order._id},{$set:update,$unset:{[signedMarker]:1}},{session});
       }
       if(op.type==='commit-write'&&op.params.customerUpdate)
         await Customer.updateOne({_id:card.ownerId,deleted:false},{$set:op.params.customerUpdate},{session,runValidators:true});
@@ -558,6 +587,7 @@ async function confirmOpCore({opId,responseHex='',sw,actorType,actorId,req},audi
         try{newPin=clear.subarray(0,6).toString('ascii');if(owner?.email)notification={email:owner.email,pin:newPin};}finally{clear.fill(0);}
       }
     }
+    await notifications.resolveWatch(String(op._id),session);
     return{ok:true,message:'Đã tiếp nhận xác nhận.',result:{type:op.type,...(newPin?{newPin}:{} )}};
   });
   await log.write({
@@ -641,7 +671,13 @@ async function recordLateReceipt({cardId,txRef,responseHex,opId,req}) {
   }
   if(!r||!C.verifyCardSignature(card.publicKeyModulus,r.message,r.signature)||r.cardId!==card.cardId||r.txRef!==tx.txRef||r.type!==tx.type||r.amount!==tx.amount)
     return false;
-  await log.write({action:'card-receipt-recovery',cardId:card.cardId,actorType:'system',result:'fail',detail:{txRef:tx.txRef,type:tx.type,amount:tx.amount,txCounter:r.txCounter,balanceAfter:r.balanceAfter,releasedButApplied:true,abandonedOpIds:tx.abandonedOpIds,...(opId!==undefined?{opId:String(opId)}:{}),reason:'thẻ đã áp dụng giao dịch đã được mở lại, cần đối soát thủ công'},req});
+  await transaction(async session=>{
+    // Serialize repeated recovery evidence on the source ledger row as well as
+    // the deterministic event, without changing its financial result.
+    await Tx.updateOne({_id:tx._id},{$inc:{__v:1}},{session});
+    await log.write({action:'card-receipt-recovery',cardId:card.cardId,actorType:'system',result:'fail',detail:{txRef:tx.txRef,type:tx.type,amount:tx.amount,txCounter:r.txCounter,balanceAfter:r.balanceAfter,releasedButApplied:true,abandonedOpIds:tx.abandonedOpIds,...(opId!==undefined?{opId:String(opId)}:{}),reason:'thẻ đã áp dụng giao dịch đã được mở lại, cần đối soát thủ công'},req},{session});
+    await businessNotifications.card('reconciliation',card.cardId,tx.txRef+':released-but-applied',session);
+  });
   return true;
 }
 // Giao dịch đã ký (signedOpId) hoặc đã gửi xuống thẻ mà chưa done: chỉ biên nhận của thẻ mới kết thúc được, không bao giờ huỷ hay ký lại.
@@ -689,6 +725,8 @@ async function markTopupPaid(txId,source,req) {
     if(reason)update.$set.reconciliationReason=reason;
     await Tx.updateOne({_id:tx._id},update,{session,runValidators:true});
     await log.write({action:reason?'card-topup-reconciliation':'card-topup-paid',cardId:tx.cardId,actorType:'system',result:reason?'fail':'success',detail:{txRef:tx.txRef,amount:tx.amount,source,...(reason?{reason}:{})},req},{session});
+    await businessNotifications.card('card-topup-paid',tx.cardId,tx.txRef,session);
+    if(reason)await businessNotifications.card('reconciliation',tx.cardId,tx.txRef+':reconciliation',session);
     return true;
   });
 }

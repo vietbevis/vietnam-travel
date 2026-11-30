@@ -1,0 +1,10 @@
+const router = require('express').Router();
+const notices = require('../../helpers/admin-notification.helper');
+const { asyncRoute } = require('../../middlewares/http-route.middleware');
+const controller = require('../../controllers/admin/notification.controller');
+router.use((req, res, next) => notices.canReceiveNotifications(req.permissions) ? next() : res.status(403).json({ code: 'error', message: 'Bạn không có quyền nhận thông báo nghiệp vụ.' }));
+router.get('/list', asyncRoute(controller.list));
+router.get('/count', asyncRoute(controller.count));
+router.patch('/read/:id', asyncRoute(controller.read));
+router.patch('/read-all', asyncRoute(controller.readAll));
+module.exports = router;

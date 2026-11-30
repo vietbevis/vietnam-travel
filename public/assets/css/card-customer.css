@@ -122,6 +122,14 @@
 .card-btn-danger:hover:not(:disabled) { background: #961c22; box-shadow: none; }
 .card-btn-block { width: 100%; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.card-wallet-pagination, .card-wallet-pagination label {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.card-wallet-pagination { margin-top: 12px; font-size: 0.875rem; }
+.card-wallet-pagination .inner-pagination {
+  padding: 6px 10px; border: 1px solid #c6d2e4; border-radius: 8px;
+  background: #fff; color: #274779; text-decoration: none;
+}
 .card-autofill { height: 40px; font-size: 14px; margin: 8px 0; }
 
 /* Table */

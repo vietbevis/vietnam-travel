@@ -57,6 +57,41 @@ const nov = time('2026-10-31T17:00:00');
 const dec = time('2026-11-30T17:00:00');
 const item = { name: 'G3 Ticket', ticketStatus: 'used' };
 
+it('Customer Admin pages prefer the latest website avatar while card detail provides a separate chip reader', async () => {
+  const token = await actor('customer-view', 'card-view', 'card-edit');
+  const issuer = await actor('card-issue');
+  const portrait = 'https://images.example.test/card-portrait.jpg';
+  const firstWeb = 'https://images.example.test/website-before.jpg';
+  const latestWeb = 'https://images.example.test/website-after.jpg';
+  const customer = await Customer.create({fullName:'Avatar fixture',email:'avatar@example.test',avatar:portrait,webAvatar:firstWeb});
+  const cardId = 'D1'.repeat(16);
+  await Card.create({cardId,cardType:'customer',ownerId:customer.id,status:'active'});
+  const html = async (route, auth=token) => {
+    const response = await request(route,auth);
+    assert.equal(response.status,200);
+    return response.text();
+  };
+  assert.ok((await html('/user/list')).includes('src="'+firstWeb+'"'));
+  await Customer.updateOne({_id:customer.id},{$set:{webAvatar:latestWeb}});
+  for (const route of ['/user/list','/user/list?cardStatus=active','/user/detail/'+customer.id]) {
+    const page = await html(route);
+    assert.ok(page.includes('src="'+latestWeb+'"'),route);
+    assert.ok(!page.includes('src="'+firstWeb+'"'),route);
+  }
+  assert.ok((await html('/user/list?cardStatus=active',issuer)).includes('src="'+latestWeb+'"'));
+  const detail = await html('/card/detail/'+cardId);
+  assert.ok(detail.includes('data-card-read'), 'Chip reader must be available independently of the website avatar');
+  assert.ok(detail.includes('Cần đọc thẻ'));
+  assert.ok(!detail.includes('src="'+portrait+'"'), 'Initial chip portrait requires reading the card');
+  assert.ok(detail.includes('src="'+latestWeb+'"'));
+  const viewer = await actor('card-view');
+  const readOnly = await html('/card/detail/'+cardId,viewer);
+  assert.ok(readOnly.includes('data-card-read'));
+  assert.ok(!readOnly.includes('src="'+latestWeb+'"'), 'Keep the website profile permission');
+  await Customer.updateOne({_id:customer.id},{$set:{webAvatar:''}});
+  assert.ok((await html('/user/list')).includes('src="'+portrait+'"'), 'Preserve the legacy avatar fallback');
+});
+
 it('settlement ghi snapshot và mốc một lần, rollback khi cập nhật khách lỗi', async t => {
   for (const method of ['money', 'bank', 'vnpay', 'zalopay']) {
     const order = await Order.create({ paymentMethod: method, paymentStatus: 'unpaid', total: 900, createdAt: nov });

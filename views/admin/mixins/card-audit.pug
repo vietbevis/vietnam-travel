@@ -13,7 +13,7 @@ mixin cardAudit(logs, showCard)
       tbody
         each entry in logs
           tr(data-card-log-row="")
-            td= new Date(entry.createdAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit'})
+            td= entry.createdAt ? new Date(entry.createdAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit'}) : 'Không có dữ liệu'
             if showCard
               td.ca-code= entry.cardId || '—'
             td= entry.label
@@ -39,6 +39,8 @@ mixin cardAudit(logs, showCard)
                     each field in entry.detail
                       dt= field[0]
                       dd= field[1]
+              else
+                span Không có dữ liệu
         else
           tr.ca-empty
             td(colspan=showCard ? 6 : 5)

@@ -57,7 +57,7 @@ block main
           ) Tạm dừng
       .inner-group
         label(class="inner-label" for="password") Mật khẩu
-        input(type="password" id="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" disabled=(isOwnAccount || !subjectEditable))
+        input(type="password" id="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" disabled=(isOwnAccount || !subjectEditable))
         small Bỏ trống để giữ mật khẩu hiện tại.
       .inner-group.inner-two-col
         label(class="inner-label" for="avatar") Ảnh đại diện
@@ -68,4 +68,4 @@ block main
         .inner-button.inner-two-col
           button(type="submit") Cập nhật
     .inner-back
-      a(href=`/${pathAdmin}/setting/account-admin/list`) Quay lại danh sách
+      a(href=`/${pathAdmin}/setting/account-admin/list` data-list-return) Quay lại danh sách

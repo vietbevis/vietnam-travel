@@ -14,6 +14,7 @@ const Order=require('../../models/order.model');
 const Tx=require('../../models/card-transaction.model');
 const Log=require('../../models/card-log.model');
 const Request=require('../../models/card-issuance-request.model');
+const {lockAccount}=require('../../helpers/admin-write-lock.helper');
 const E=require('../../helpers/card-op.helper');
 const C=require('../../helpers/card-crypto.helper');
 const A=require('../../helpers/card-apdu.helper');
@@ -21,11 +22,14 @@ const S=require('../../public/assets/js/card/card-shared');
 const cloud=require('../../helpers/cloudinary.helper');
 const mail=require('../../helpers/mail.helper');
 const V=require('../../validates/admin/card.validate');
+const customerEmail=require('../../helpers/customer-email.helper');
 const api=require('../client/card-api.controller');
 const cardLog=require('../../helpers/card-log.helper');
 const walletRules=require('../../helpers/wallet-rule.helper');
-const { paginate } = require('../../helpers/admin-pagination.helper');
-const { ticketStatusLabel, cardTxType, cardTxStatus, cardTxSource, auditActions, formatCardAudit } = require('../../helpers/card-presentation.helper');
+const { paginate, paginationLinks, requestedPage } = require('../../helpers/admin-pagination.helper');
+const { dayInVietnam, escapeRegex, nameSearch } = require('../../helpers/admin-list.helper');
+const { acceptedReceipt, mongoDate } = require('../../helpers/ledger-report.helper');
+const { ticketStatusLabel, cardTxType, walletEntry, auditActions, formatCardAudit } = require('../../helpers/card-presentation.helper');
 const objectId=value=>typeof value==='string'&&/^[a-fA-F0-9]{24}$/.test(value);
 function fail(code,status=409,message='Yêu cầu phát hành thẻ không hợp lệ hoặc đã kết thúc.'){const error=new Error(message);Object.assign(error,{code,status});throw error;}
 function problem(res,error){if(error.code==='STEP_UP_REQUIRED')return res.status(403).json({code:'step-up-required',message:'Hãy xác thực lại thẻ nhân viên trước khi cấp lại thẻ.'});return res.status(error.status||500).json({code:'error',errorCode:error.code||'INTERNAL',message:error.status?error.message:'Không thể xử lý yêu cầu thẻ.'});}
@@ -51,7 +55,7 @@ module.exports.authenticate=async(req,res,next)=>{
     req.cardActor={id:decoded.id,permissions:role.permissions||[]};next();
   }catch(error){problem(res,error);}
 };
-function endpoint(schema,fn){return async(req,res)=>{try{if(!req.cardActor?.permissions.includes('card-issue'))fail('OP_FORBIDDEN',403);const {error,value}=V.schemas[schema].validate(req.body,{convert:false});if(error)fail('INVALID_INPUT',400,schema==='cash'&&error.details?.some(d=>d.path?.[0]==='amount')?CASH_AMOUNT_MESSAGE:undefined);await fn(req,res,value);}catch(error){if(error.code===11000)return problem(res,{status:409,code:'CURRENT_CARD',message:'Người này đã có thẻ đang hoạt động'});problem(res,error);}};}
+function endpoint(schema,fn){return async(req,res)=>{try{if(!req.cardActor?.permissions.includes('card-issue'))fail('OP_FORBIDDEN',403);const input=schema==='prepare'?V.normalizePrepare(req.body):req.body;const {error,value}=V.schemas[schema].validate(input,{convert:false});if(error)fail('INVALID_INPUT',400,schema==='cash'&&error.details?.some(d=>d.path?.[0]==='amount')?CASH_AMOUNT_MESSAGE:undefined);await fn(req,res,value);}catch(error){if(error.code===11000)return problem(res,{status:409,code:'CURRENT_CARD',message:'Người này đã có thẻ đang hoạt động'});problem(res,error);}};}
 async function transaction(fn){const session=await mongoose.startSession();let result;try{await session.withTransaction(async()=>{result=await fn(session);});return result;}finally{await session.endSession();}}
 function pinKey(cardId){return crypto.createHmac('sha256',C.deriveEscrowKey(cardId)).update('travel-card-issuance-v1').digest();}
 function encryptPin(cardId,pin){const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',pinKey(cardId),iv);cipher.setAAD(Buffer.from(cardId));const encrypted=Buffer.concat([cipher.update(pin,'ascii'),cipher.final()]);return Buffer.concat([iv,cipher.getAuthTag(),encrypted]).toString('hex');}
@@ -85,14 +89,16 @@ async function voidUnsigned(cardId,session,req,actorId){
   const voided=await E.voidUnsignedDebits({cardId},session);
   if(voided.length)await cardLog.write({action:'card-debit-void',cardId,actorType:'admin',actorId,result:'success',detail:{reason:'card-close',txRefs:voided.map(tx=>tx.txRef),orderIds:voided.map(tx=>tx.orderId)},req},{session});
 }
-async function obligations(cardId,session,req,actorId){
+async function obligations(cardId,session,req,actorId,message='Thẻ còn giao dịch hoặc lệnh đã ký cần đối soát. Không được cấp lại khi chưa xác nhận kết quả.'){
   await E.expireStaleTopups(cardId,session);
   await voidUnsigned(cardId,session,req,actorId);
   const liability=await Tx.exists(liabilityFilter(cardId)).session(session);
+  // Sync công khai có thể tạo set-state; lệnh này không được dùng để cản thu hồi/cấp lại.
   const prepared=await Op.exists({cardId,status:'prepared',type:{$ne:'set-state'}}).session(session);
   const card = await Card.findOne({ cardId, cardType:'customer' }).select('ownerId').session(session).lean();
+  // Dấu check-in còn hiệu lực đối soát sau khi lệnh đã lỗi hoặc hết hạn.
   const ticketPending = card && await Order.exists({ customerId:card.ownerId, deleted:false, 'items.checkinOpId':{ $exists:true } }).session(session);
-  if(liability||prepared||ticketPending)fail('RECONCILIATION_REQUIRED',409,'Thẻ còn giao dịch hoặc lệnh đã ký cần đối soát. Không được cấp lại khi chưa xác nhận kết quả.');
+  if(liability||prepared||ticketPending)fail('RECONCILIATION_REQUIRED',409,message);
 }
 async function replacement(body,ownerId,session,actorId){
   const stale=await Card.find({ownerId,cardType:body.ownerType,status:'issuing',isCurrent:true}).select('+issuance').session(session).lean();
@@ -217,6 +223,13 @@ module.exports.issuePrepare=endpoint('prepare',async(req,res,body)=>{
   else if(body.customerId)owner=await Customer.findOne({_id:body.customerId,status:'active',deleted:false}).lean();
   else owner={...body.customer,_id:new mongoose.Types.ObjectId()};
   if(!owner||!owner.email)fail('OWNER_STATE');
+  const newCustomer=body.ownerType==='customer'&&!body.customerId;
+  const matchingEmail=newCustomer?{email:customerEmail.match(owner.email),deleted:{$ne:true}}:null;
+  const checkEmail=async session=>{
+    if(matchingEmail&&await Customer.exists(matchingEmail).session(session))
+      fail('CUSTOMER_EMAIL_EXISTS',409,'Email đã thuộc hồ sơ khách hàng. Hãy chọn khách có sẵn.');
+  };
+  await checkEmail(null);
   const ownerId=String(owner._id);
   await replacement(body,ownerId,null,actorId);
   let profileHex;try{profileHex=profile(owner);}catch{fail('INVALID_PROFILE',400);}
@@ -230,18 +243,20 @@ module.exports.issuePrepare=endpoint('prepare',async(req,res,body)=>{
     await transaction(async session=>{
       const claim=await Request.findOne({requestId,actorId,state:'preparing',expireAt:{$gt:new Date()}}).session(session).lean();
       if(!claim)fail('ISSUE_CLOSED');
-      if(body.customerId&&!await Customer.exists({_id:ownerId,status:'active',deleted:false}).session(session)||body.ownerType==='staff'&&!await Account.exists({_id:ownerId,status:'active',deleted:false}).session(session))fail('OWNER_STATE');
+      const staff=body.ownerType==='staff'?await lockAccount(ownerId,session):null;
+      if(body.customerId&&!await Customer.exists({_id:ownerId,status:'active',deleted:false}).session(session)||body.ownerType==='staff'&&(!staff||staff.deleted||staff.status!=='active'))fail('OWNER_STATE');
       const source=await replacement(body,ownerId,session,actorId);
       if(source){const claimed=await Card.updateOne({_id:source._id,__v:source.__v,'replacement.completedAt':{$exists:false}},{$set:{'replacement.targetCardId':cardId},$inc:{__v:1}},{session});if(claimed.modifiedCount!==1)fail('INVALID_REPLACEMENT');}
-      if(body.ownerType==='customer'){
-        if(!body.customerId)await Customer.create([{...body.customer,_id:owner._id,avatar:upload.secure_url,createdBy:actorId}],{session});
-        else if(!body.replaceOf)await Customer.updateOne({_id:ownerId},{$set:{avatar:upload.secure_url,updatedBy:actorId}},{session});
+      if(newCustomer){
+        await customerEmail.lock(body.customer.email,session);
+        await checkEmail(session);
+        await Customer.create([{...body.customer,_id:owner._id,createdBy:actorId}],{session});
       }
-      await Card.create([{cardId,cardType:body.ownerType,ownerId,issuedBy:actorId,status:'issuing',isCurrent:true,replaceOf:body.replaceOf,issuance:{pinCipher,expireAt:claim.expireAt,requestId}}],{session});
+      await Card.create([{cardId,cardType:body.ownerType,ownerId,issuedBy:actorId,status:'issuing',isCurrent:true,replaceOf:body.replaceOf,issuance:{pinCipher,expireAt:claim.expireAt,requestId,avatar:body.ownerType==='customer'?upload.secure_url:undefined}}],{session});
       const updated=await Request.updateOne({_id:claim._id,state:'preparing',expireAt:{$gt:new Date()}},{$set:{cardId},$inc:{__v:1}},{session});if(updated.modifiedCount!==1)fail('ISSUE_CLOSED');
     });
     const profileOp=await E.createOp({cardId,type:'commit-write',params:{target:1,dataHex:profileHex},actorType:'admin',actorId});
-    const photoOp=await E.createOp({cardId,type:'commit-write',params:{target:2,dataHex:bytes.toString('hex').toUpperCase(),...(body.replaceOf&&body.ownerType==='customer'?{customerUpdate:{avatar:upload.secure_url}}:{})},actorType:'admin',actorId});
+    const photoOp=await E.createOp({cardId,type:'commit-write',params:{target:2,dataHex:bytes.toString('hex').toUpperCase()},actorType:'admin',actorId});
     await transaction(async session=>{
       const update=await Card.updateOne({cardId,status:'issuing',issuedBy:actorId,'issuance.expireAt':{$gt:new Date()}},{$set:{'issuance.profileOpId':profileOp.id,'issuance.photoOpId':photoOp.id}},{session});
       if(update.modifiedCount!==1)fail('CARD_STATE');
@@ -272,8 +287,12 @@ module.exports.issueFinish=endpoint('card',async(req,res,body)=>{
     if(!objectId(meta.profileOpId)||!objectId(meta.photoOpId)||meta.profileOpId===meta.photoOpId)fail('ISSUE_INCOMPLETE');
     for(const [id,target]of [[meta.profileOpId,1],[meta.photoOpId,2]])if(!await Op.exists({_id:id,cardId:card.cardId,type:'commit-write',actorType:'admin',actorId:req.cardActor.id,status:'done','params.target':target}).session(session))fail('ISSUE_INCOMPLETE');
     const Owner=card.cardType==='customer'?Customer:Account;
-    const owner=await Owner.findOne({_id:card.ownerId,status:'active',deleted:false}).session(session).lean();if(!owner?.email)fail('OWNER_STATE');
+    const owner=card.cardType==='staff'?await lockAccount(card.ownerId,session):await Owner.findOne({_id:card.ownerId,status:'active',deleted:false}).session(session).lean();if(!owner?.email||owner.deleted||owner.status!=='active')fail('OWNER_STATE');
     if(card.replaceOf)await transferReplacement(card,req.cardActor.id,session,req);
+    if(card.cardType==='customer'&&meta.avatar){
+      const portrait=await Customer.updateOne({_id:owner._id,deleted:false,status:'active'},{$set:{avatar:meta.avatar,updatedBy:req.cardActor.id}},{session});
+      if(portrait.matchedCount!==1)fail('OWNER_STATE');
+    }
     notification={email:owner.email,pin:decryptPin(card.cardId,meta.pinCipher)};
     const updated=await Card.updateOne({_id:card._id,status:'issuing',isCurrent:true,'issuance.expireAt':{$gt:new Date()}},{$set:{status:'active',issuedAt:new Date(),activatedAt:new Date()},$unset:{issuance:1}},{session});if(updated.modifiedCount!==1)fail('CARD_STATE');
     if(meta.requestId){const claimed=await Request.updateOne({requestId:meta.requestId,actorId:req.cardActor.id,cardId:card.cardId,state:'ready'},{$set:{state:'finished'},$inc:{__v:1}},{session});if(claimed.modifiedCount!==1)fail('CARD_STATE');}
@@ -288,6 +307,21 @@ module.exports.issueCancel=endpoint('cancel',async(req,res,body)=>{
   if(body.requestId)return res.json({code:'success',...await cancelRequest(body.requestId,req.cardActor.id)});
   await transaction(async session=>{const card=await Card.findOne({cardId:body.cardId.toUpperCase()}).session(session).lean();if(!card)fail('CARD_NOT_FOUND',404);if(card.issuedBy!==req.cardActor.id)fail('OP_FORBIDDEN',403);if(card.status==='failed')return;if(card.status!=='issuing')fail('CARD_STATE');await cleanup(card.cardId,req.cardActor.id,session);});
   res.json({code:'success'});
+});
+module.exports.issueStatus=endpoint('issueStatus',async(req,res,body)=>{
+  const request=await Request.findOne({requestId:body.requestId.toUpperCase(),actorId:req.cardActor.id}).lean();
+  if(!request)fail('ISSUE_NOT_FOUND',404,'Không tìm thấy yêu cầu phát hành của phiên này.');
+  const card=request.cardId&&await Card.findOne({cardId:request.cardId,issuedBy:req.cardActor.id}).select('+issuance').lean();
+  if(card?.replaceOf)requirePermission(req,'card-revoke');
+  const state=['finished','cancelled'].includes(request.state)||request.expireAt>new Date()?request.state:'expired';
+  let canFinish=false;
+  if(state==='ready'&&card?.status==='issuing'&&card.isCurrent&&card.publicKeyModulus&&card.issuance?.expireAt>new Date()){
+    const meta=card.issuance;
+    if(objectId(meta.profileOpId)&&objectId(meta.photoOpId))
+      canFinish=await Op.countDocuments({cardId:card.cardId,type:'commit-write',actorType:'admin',actorId:req.cardActor.id,status:'done',
+        $or:[{_id:meta.profileOpId,'params.target':1},{_id:meta.photoOpId,'params.target':2}]})===2;
+  }
+  res.json({code:'success',state,cardId:request.cardId,canFinish,customerId:state==='cancelled'?await requestCustomer(request,null):undefined});
 });
 async function forward(handler,req,res){
   try{
@@ -454,12 +488,8 @@ module.exports.statusPost=async(req,res)=>{
       const lock=await Card.updateOne({_id:card._id,status:card.status,__v:card.__v},{$inc:{__v:1}},{session});
       if(lock.modifiedCount!==1)fail('CARD_STATE',409,'Trạng thái thẻ đã thay đổi; hãy tải lại trang.');
       if(body.action==='revoke'){
-        await E.expireStaleTopups(card.cardId,session);
-        await voidUnsigned(card.cardId,session,req,req.cardActor.id);
-        const liability=await Tx.exists(liabilityFilter(card.cardId)).session(session);
-        // Sync công khai có thể tạo set-state; lệnh này không được dùng để cản thu hồi.
-        const prepared=await Op.exists({cardId:card.cardId,status:'prepared',type:{$ne:'set-state'}}).session(session);
-        if(liability||prepared)fail('RECONCILIATION_REQUIRED',409,'Thẻ còn giao dịch hoặc lệnh đã ký cần đối soát. Hãy đồng bộ và xác nhận kết quả trước khi thu hồi; có thể khóa thẻ ngay.');
+        await obligations(card.cardId,session,req,req.cardActor.id,
+          'Thẻ còn giao dịch, vé hoặc lệnh đã ký cần đối soát. Hãy xác nhận kết quả trước khi thu hồi. Có thể khóa thẻ ngay.');
         // Credit chờ ghi chưa ký là tiền khách đã nộp nhưng chưa tới chip: hoàn cùng số dư khi "đã hoàn tiền mặt".
         const credits=await Tx.find(unsignedCreditFilter(card.cardId)).session(session).lean();
         if((card.balance>0||credits.length)&&body.refunded!==true)fail('REFUND_REQUIRED',409,'Thẻ còn số dư, hãy xác nhận đã hoàn tiền hoặc dùng Cấp lại thẻ');
@@ -499,12 +529,6 @@ function queryText(query,key,max=120){
   if(typeof query[key]!=='string'||query[key].length>max)fail('INVALID_INPUT',400,'Bộ lọc không hợp lệ.');
   return query[key].trim();
 }
-function pageNumber(query){
-  const value=queryText(query,'page',7);
-  if(value&&!/^[1-9]\d{0,5}$/.test(value))fail('INVALID_INPUT',400,'Trang không hợp lệ.');
-  return value?Number(value):1;
-}
-const escapedRegex=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 async function owners(cards,includeWebProfile=false){
   const ids=cards.map(card=>card.ownerId).filter(objectId);
   const fields='_id fullName email phone dob gender idNumber emergencyName emergencyPhone bloodType allergies avatar';
@@ -515,11 +539,32 @@ async function owners(cards,includeWebProfile=false){
   const map=new Map([...customers.map(owner=>['customer:'+owner._id,owner]),...accounts.map(owner=>['staff:'+owner._id,owner])]);
   return cards.map(card=>({...card,owner:map.get(card.cardType+':'+card.ownerId)}));
 }
-function pagination(req,page,total){
-  const pages=Math.max(1,Math.ceil(total/20)),url=new URLSearchParams();
-  for(const [key,value]of Object.entries(req.query))if(key!=='page'&&typeof value==='string')url.set(key,value);
-  const link=number=>{url.set('page',number);return '?'+url.toString();};
-  return {page,pages,total,previous:page>1?link(page-1):null,next:page<pages?link(page+1):null};
+function listParams(query){
+  const params=new URLSearchParams();
+  const status=queryText(query,'status'),cardType=queryText(query,'cardType'),keyword=queryText(query,'keyword');
+  if(status&&!Object.hasOwn(statusNames,status)||cardType&&!['customer','staff'].includes(cardType))
+    fail('INVALID_INPUT',400,'Bộ lọc không hợp lệ.');
+  for(const [key,value]of Object.entries({status,cardType,keyword,page:requestedPage(query.page),pageSize:queryText(query,'pageSize',3)}))
+    if(value)params.set(key,value);
+  return params;
+}
+function listReturn(value){
+  if(typeof value!=='string'||value.length>1500)return '';
+  try{return listParams(Object.fromEntries(new URLSearchParams(value))).toString();}catch{return '';}
+}
+async function detailRows(Model,filter,projection,query,key,size,anchor){
+  const sizeKey=key+'Size';
+  const paging=paginate({page:query[key],pageSize:query[sizeKey]},await Model.countDocuments(filter),size);
+  const rows=await Model.find(filter).select(projection).sort({createdAt:-1,_id:-1}).skip(paging.skip).limit(paging.limit).lean();
+  const params=new URLSearchParams();
+  for(const field of ['txPage','logPage','pendingPage']){
+    if(field!==key && query[field]!==undefined)params.set(field,requestedPage(query[field]));
+    const requested=query[field+'Size'];
+    if(typeof requested==='string' && paging.pageSizes.includes(Number(requested)))params.set(field+'Size',Number(requested));
+  }
+  const back=listReturn(query.list);
+  if(back)params.set('list',back);
+  return {rows,...paginationLinks(paging,params,{pageKey:key,sizeKey,anchor})};
 }
 async function auditRows(logs) {
   const actorIds = [...new Set(logs.filter(entry => entry.actorType === 'admin').map(entry => entry.actorId).filter(objectId))];
@@ -535,43 +580,55 @@ async function auditRows(logs) {
 module.exports.list=async(req,res)=>{
   try{
     requirePermission(req,'card-view');
-    const page=pageNumber(req.query),status=queryText(req.query,'status'),cardType=queryText(req.query,'cardType'),keyword=queryText(req.query,'keyword');
-    if(status&&!Object.hasOwn(statusNames,status)||cardType&&!['customer','staff'].includes(cardType))fail('INVALID_INPUT',400,'Bộ lọc không hợp lệ.');
+    const params=listParams(req.query);
+    const {status='',cardType='',keyword=''}=Object.fromEntries(params);
     const query={...(status?{status}:{}),...(cardType?{cardType}:{})};
     if(keyword){
-      const regex={$regex:escapedRegex(keyword),$options:'i'};
-      const [customers,accounts]=await Promise.all([Customer.find({fullName:regex,deleted:false}).select('_id').lean(),Account.find({fullName:regex,deleted:false}).select('_id').lean()]);
-      query.$or=[{cardId:regex},{cardType:'customer',ownerId:{$in:customers.map(owner=>String(owner._id))}},{cardType:'staff',ownerId:{$in:accounts.map(owner=>String(owner._id))}}];
+      const regex=new RegExp(escapeRegex(keyword),'i');
+      const owner={fullName:nameSearch(keyword),deleted:false};
+      const [customers,accounts]=await Promise.all([Customer.distinct('_id',owner),Account.distinct('_id',owner)]);
+      query.$or=[{cardId:regex},{cardType:'customer',ownerId:{$in:customers.map(String)}},{cardType:'staff',ownerId:{$in:accounts.map(String)}}];
     }
-    const [cards,total]=await Promise.all([Card.find(query).select('cardId cardType ownerId status balance createdAt').sort({createdAt:-1,_id:-1}).skip((page-1)*20).limit(20).lean(),Card.countDocuments(query)]);
-    res.render('admin/pages/card-list',{pageTitle:'Quản lý thẻ',cards:await owners(cards),statusNames,filters:{status,cardType,keyword},pagination:pagination(req,page,total)});
+    const paging=paginate({page:params.get('page'),pageSize:params.get('pageSize')},await Card.countDocuments(query),20);
+    const cards=await Card.find(query).select('cardId cardType ownerId status isCurrent balance createdAt').sort({createdAt:-1,_id:-1}).skip(paging.skip).limit(paging.limit).lean();
+    params.set('page',paging.page);params.set('pageSize',paging.limit);
+    res.render('admin/pages/card-list',{pageTitle:'Quản lý thẻ',cards:await owners(cards),statusNames,filters:{status,cardType,keyword},pagination:paginationLinks(paging,params),listQuery:params.toString()});
   }catch(error){pageProblem(res,error,'Quản lý thẻ');}
 };
 module.exports.detail=async(req,res)=>{
   try{
     requirePermission(req,'card-view');
     if(!/^[a-fA-F0-9]{32}$/.test(req.params.cardId))fail('INVALID_INPUT',400,'Mã thẻ không hợp lệ.');
-    const card=await Card.findOne({cardId:req.params.cardId.toUpperCase()}).select('-publicKeyModulus').lean();
+    const card=await Card.findOne({cardId:req.params.cardId.toUpperCase()})
+      .select('cardId cardType ownerId status isCurrent balance lockedReason revokedReason replaceOf replacement issuedAt activatedAt revokedAt').lean();
     if(!card)fail('CARD_NOT_FOUND',404,'Không tìm thấy thẻ.');
-    const [transactions,pendingCredits,orders,logs]=await Promise.all([
-      Tx.find({cardId:card.cardId}).select('txRef type source amount status balanceAfter createdAt').sort({createdAt:-1,_id:-1}).limit(100).lean(),
-      Tx.find({cardId:card.cardId,type:'credit',$or:[{status:{$in:['awaiting-payment','pending-card','sent']}},{status:'failed',signedOpId:{$exists:true}}]}).select('txRef amount status').lean(),
+    const txProjection='cardId txRef type source amount status signedOpId failReason paymentReceivedAt createdAt';
+    const txFilter={cardId:card.cardId};
+    const [transactions,pendingCredits,orders,logs,observations,replacements]=await Promise.all([
+      detailRows(Tx,txFilter,txProjection,req.query,'txPage',20,'card-transactions'),
+      detailRows(Tx,{...txFilter,type:'credit',$or:[{status:{$in:['awaiting-payment','pending-card','sent','reconciliation']}},{status:'failed',signedOpId:{$exists:true}}]},txProjection,req.query,'pendingPage',10,'card-pending'),
       card.cardType==='customer'?Order.find({customerId:card.ownerId,deleted:false,'items.ticketStatus':{$in:['pending','written','used','pending-delete','deleted']}}).select('orderCode items createdAt').sort({createdAt:-1,_id:-1}).lean():[],
-      // Quyền xem chi tiết bao gồm 50 mục lịch sử của chính thẻ; trang toàn cục cần card-log-view.
-      Log.find({cardId:card.cardId}).select('action actorType actorId result detail ip createdAt').sort({createdAt:-1,_id:-1}).limit(50).lean()
+      req.cardActor.permissions.includes('card-log-view')?detailRows(Log,txFilter,'action actorType actorId result detail createdAt',req.query,'logPage',50,'card-logs'):null,
+      Tx.aggregate([{$match:{...txFilter,$expr:{$and:[acceptedReceipt(),mongoDate('$completedAt')]}}},
+        {$sort:{completedAt:-1,_id:-1}},{$limit:1},{$project:{_id:0,balanceAfter:1,completedAt:1}}]),
+      Card.find({cardId:{$in:[card.replaceOf,card.replacement?.targetCardId].filter(Boolean)},ownerId:card.ownerId,cardType:card.cardType})
+        .select('cardId status').lean()
     ]);
     const canSeeWebProfile=card.cardType==='customer' && req.cardActor.permissions.includes('card-edit');
-    res.render('admin/pages/card-detail',{pageTitle:'Chi tiết thẻ',card:(await owners([card],canSeeWebProfile))[0],statusNames,transactions,pendingCredits,orders,logs:await auditRows(logs),ticketStatusLabel,cardTxType,cardTxStatus,cardTxSource});
+    const back=listReturn(req.query.list);
+    const entry=tx=>walletEntry(tx,{cardId:card.cardId,room:walletRules.MAX_BALANCE-card.balance});
+    res.render('admin/pages/card-detail',{pageTitle:'Chi tiết thẻ',card:(await owners([card],canSeeWebProfile))[0],statusNames,
+      transactions:{...transactions,rows:transactions.rows.map(entry)},pendingCredits:{...pendingCredits,rows:pendingCredits.rows.map(entry)},
+      orders,logs:logs?{...logs,rows:await auditRows(logs.rows)}:null,chipBalance:observations[0],replacements,
+      listHref:'/'+req.app.locals.pathAdmin+'/card/list'+(back?'?'+back:''),ticketStatusLabel,cardTxType});
   }catch(error){pageProblem(res,error,'Chi tiết thẻ');}
 };
 function dateFilter(query,key,end=false){
   const value=queryText(query,key,10);
   if(!value)return undefined;
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))fail('INVALID_INPUT',400,'Ngày lọc không hợp lệ.');
-  const day=new Date(value+'T00:00:00Z');
-  if(!Number.isFinite(day.getTime())||day.toISOString().slice(0,10)!==value)fail('INVALID_INPUT',400,'Ngày lọc không hợp lệ.');
-  // Ngày giao diện theo Việt Nam; cận cuối là đầu ngày tiếp theo, không mất mili giây.
-  return new Date(day.getTime()-7*3600000+(end?86400000:0));
+  const day=dayInVietnam(value);
+  if(!day)fail('INVALID_INPUT',400,'Ngày lọc không hợp lệ.');
+  return new Date(day.valueOf()+(end?86400000:0));
 }
 module.exports.log=async(req,res)=>{
   try{
@@ -579,12 +636,19 @@ module.exports.log=async(req,res)=>{
     const cardId=queryText(req.query,'cardId',32).toUpperCase(),action=queryText(req.query,'action',80),from=dateFilter(req.query,'from'),to=dateFilter(req.query,'to',true);
     const actorId = queryText(req.query, 'actorId', 24);
     const result = queryText(req.query, 'result', 12);
+    const keyword=queryText(req.query,'keyword',80);
     if (cardId&&!/^[A-F0-9]{32}$/.test(cardId) || from&&to&&from>=to ||
         actorId&&!objectId(actorId) || result&&!['success','fail'].includes(result)) fail('INVALID_INPUT',400,'Bộ lọc không hợp lệ.');
     const query={...(cardId?{cardId}:{}),...(action?{action}:{}),...(actorId?{actorId}:{}),...(result?{result}:{}),...(from||to?{createdAt:{...(from?{$gte:from}:{}),...(to?{$lt:to}:{})}}:{})};
+    if(keyword){
+      const literal=new RegExp(escapeRegex(keyword),'i');
+      query.$or=[{action:literal},{cardId:literal},{actorId:literal}];
+    }
     const paging = paginate(req.query, await Log.countDocuments(query));
     const logs = await Log.find(query).select('cardId action actorType actorId result detail createdAt')
       .sort({createdAt:-1,_id:-1}).skip(paging.skip).limit(paging.limit).lean();
-    res.render('admin/pages/card-log',{pageTitle:'Nhật ký thẻ',logs:await auditRows(logs),filters:{cardId,action,actorId,result,from:req.query.from||'',to:req.query.to||''},pagination:paging,auditActions});
+    const filters={cardId,action,actorId,result,keyword,from:req.query.from||'',to:req.query.to||''};
+    const params=new URLSearchParams(Object.entries({...filters,pageSize:paging.limit}).filter(([,value])=>value));
+    res.render('admin/pages/card-log',{pageTitle:'Nhật ký thẻ',logs:await auditRows(logs),filters,pagination:paginationLinks(paging,params),auditActions});
   }catch(error){pageProblem(res,error,'Nhật ký thẻ');}
 };

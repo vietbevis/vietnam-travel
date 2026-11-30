@@ -18,10 +18,9 @@ block main
           div
             dt Ngày sinh
             dd= dob ? dob.split('-').reverse().join('/') : 'Chưa cập nhật'
-          div
-            dt Email
-            dd= person.email
-        p.card-hint Liên hệ nhân viên để cập nhật họ tên, ngày sinh, email hoặc ảnh chân dung trên thẻ.
+        p.card-hint Họ tên và ngày sinh trên chip không thể tự thay đổi. Nếu cần cập nhật, vui lòng liên hệ Admin.
+      section.card-panel
+        h2.card-panel-title Thông tin liên hệ trên chip
         form.card-form.card-form-grid(method="post" data-card-profile)
           input(type="hidden" name="revision" value=chipRevision)
           .card-field
@@ -41,6 +40,11 @@ block main
             input#profile-emergency-phone(type="tel" name="emergencyPhone" maxlength="15" value=person.emergencyPhone || '')
           button.card-btn(type="submit") Ghi thông tin lên thẻ
         p.card-hint Cắm thẻ của bạn và nhập PIN để ghi thông tin.
+      section.card-panel
+        h2.card-panel-title Ảnh chân dung trên chip
+        p.card-hint Ảnh chân dung trên chip do Admin quản lý. Nếu cần cập nhật, vui lòng liên hệ Admin. Bạn có thể đọc ảnh đã ghi tại trang Thẻ của tôi.
+      section.card-panel
+        h2.card-panel-title PIN thẻ
         button.card-btn.card-btn-outline(type="button" data-card-change-pin) Đổi PIN
       section.card-panel
         h2.card-panel-title Hồ sơ trên website
@@ -59,3 +63,30 @@ block main
             input#profile-avatar(type="file" name="webAvatar" accept="image/jpeg,image/png,image/gif,image/webp")
             p.card-hint JPEG, PNG, GIF hoặc WebP, tối đa 5 MB.
           button.card-btn(type="submit") Lưu hồ sơ web
+      section.card-panel(data-profile-email)
+        h2.card-panel-title Đổi email
+        dl.card-profile
+          div
+            dt Email hiện tại
+            dd= person.email
+        p.card-hint Xác thực bằng thẻ và nhận mã ở cả hai địa chỉ email. Email hiện tại được giữ đến khi đổi thành công.
+        p.card-hint(data-email-status role="status" aria-live="polite")
+        div(data-email-start)
+          form.card-form.card-form-grid(method="post")
+            .card-field
+              label(for="profile-email-new") Email mới
+              input#profile-email-new(type="email" name="email" maxlength="254" autocomplete="email" required)
+            button.card-btn(type="submit") Xác thực thẻ và gửi mã
+        div(data-email-confirm hidden)
+          form.card-form.card-form-grid(method="post")
+            .card-field
+              label(for="profile-email-otp-old") Mã gửi đến email hiện tại
+              input#profile-email-otp-old(type="password" name="oldOtp" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" required)
+            .card-field
+              label(for="profile-email-otp-new") Mã gửi đến email mới
+              input#profile-email-otp-new(type="password" name="newOtp" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" required)
+            button.card-btn(type="submit") Xác nhận đổi email
+            button.card-btn.card-btn-outline(type="button" data-email-reset) Quay lại
+        div(data-email-relogin hidden)
+          a.card-btn(href="/account/login") Đăng nhập lại bằng thẻ
+  script(src="/assets/js/customer-email.js" defer)

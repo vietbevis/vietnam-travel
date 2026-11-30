@@ -56,7 +56,7 @@ block main
             tr
               td= customer.fullName || 'Chưa cung cấp'
               td
-                +profileAvatar(customer.avatar, customer.fullName, 'inner-avatar')
+                +profileAvatar(customer.webAvatar || customer.avatar, customer.fullName, 'inner-avatar')
               td= customer.email || 'Chưa cung cấp'
               td= customer.phone || 'Chưa cung cấp'
               if canReadProfile

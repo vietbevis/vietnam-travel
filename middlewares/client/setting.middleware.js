@@ -1,9 +1,2 @@
-const SettingWebsiteInfo = require("../../models/setting-website-info.model");
-
-module.exports.websiteInfo = async (req, res, next) => {
-  const settingWebsiteInfo = await SettingWebsiteInfo.findOne({});
-
-  res.locals.settingWebsiteInfo = settingWebsiteInfo;
-
-  next();
-}
+// Compatibility for Client routes and fixture apps that install the page loader here.
+module.exports = require('../website-info.middleware');

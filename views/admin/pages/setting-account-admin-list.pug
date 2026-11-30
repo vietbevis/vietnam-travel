@@ -1,56 +1,82 @@
-extends ../layouts/default.pug
+﻿extends ../layouts/default.pug
 include ../mixins/profile-avatar.pug
 include ../mixins/list-pagination.pug
+include ../mixins/admin-list.pug
 
 block main
   h1.box-title Tài khoản quản trị
-
-  if permissions.includes("account-admin-create")
+  - const listUrl = `/${pathAdmin}/setting/account-admin/list`
+  form(method="get" action=listUrl data-admin-list data-resource="account")
+    .section-4
+      .inner-wrap
+        .inner-item.inner-label
+          i.fa-solid.fa-filter(aria-hidden="true")
+          |  Bộ lọc
+        +listFilter("role", "Nhóm quyền", roleList.map(item => ({value:item.id,label:item.name})), filters.role)
+        +listFilter("positionCompany", "Chức vụ", positions.map(value => ({value,label:value})), filters.positionCompany)
+        +listFilter("status", "Trạng thái", [{value:"initial",label:"Khởi tạo"},{value:"active",label:"Hoạt động"},{value:"inactive",label:"Tạm dừng"}], filters.status)
+        +listFilter("cardState", "Thẻ nhân viên", [{value:"never",label:"Chưa từng phát hành"},{value:"issuing",label:"Đang phát hành"},{value:"active",label:"Đang hoạt động"},{value:"locked",label:"Đang khóa"},{value:"history",label:"Chỉ còn thẻ cũ"}], filters.cardState)
+        +listReset(listUrl)
     .section-5
       .inner-wrap
-        .inner-button-create
-          a(href=`/${pathAdmin}/setting/account-admin/create`) + Tạo mới
+        +listSearch("keyword", "Tìm tên, email, số điện thoại", filters.keyword, pagination.limit)
+        if permissions.includes("account-admin-create")
+          .inner-button-create
+            a(href=`/${pathAdmin}/setting/account-admin/create`) + Tạo mới
 
-  //- Section 6
   .section-6
-    .table-2
+    .table-2(tabindex="0" aria-label="Danh sách tài khoản quản trị")
       table
         thead
           tr
             th Họ tên
-            th(class="inner-center") Ảnh đại diện
+            th.inner-center Ảnh đại diện
             th Email
             th Số điện thoại
             th Nhóm quyền
             th Chức vụ
             th Trạng thái
+            th Thẻ nhân viên
             th Hành động
         tbody
           each item in accountAdminList
             tr
-              td #{item.fullName}
-              td(class="inner-center")
+              td= item.fullName
+              td.inner-center
                 +profileAvatar(item.avatar, item.fullName, 'inner-avatar')
-              td #{item.email}
-              td #{item.phone}
-              td #{item.roleName}
-              td #{item.positionCompany}
+              td= item.email
+              td= item.phone
+              td= item.roleName
+              td= item.positionCompany
               td
-                if (item.status == "active")
-                  .badge.badge-green Hoạt động
-                else if(item.status == "inactive")
-                  .badge.badge-red Tạm dừng
-                else if(item.status == "initial")
+                if item.status === "initial"
                   .badge.badge-orange Khởi tạo
-              td
-                if permissions.includes("account-admin-edit")
-                  .inner-buttons
-                    a.inner-edit(href=`/${pathAdmin}/setting/account-admin/edit/${item.id}` aria-label="Sửa tài khoản")
-                      i.fa-regular.fa-pen-to-square(aria-hidden="true")
                 else
-                  span Không có quyền sửa
+                  +listStatus(item.status)
+              td
+                if item.staffCard
+                  - const labels = {issuing:'Đang phát hành',active:'Đang hoạt động',locked:'Đang khóa',revoked:'Đã thu hồi',failed:'Phát hành thất bại'}
+                  div
+                    span.badge(class=item.staffCard.status === 'active' ? 'badge-green' : 'badge-orange')= labels[item.staffCard.status]
+                  if permissions.includes('card-view')
+                    a(href=`/${pathAdmin}/card/detail/${item.staffCard.cardId}`)= item.staffCard.cardId
+                  else
+                    span= item.staffCard.cardId
+                else
+                  span Chưa từng phát hành
+              td
+                .inner-buttons
+                  if permissions.includes("account-admin-edit") && item.subjectEditable
+                    a.inner-edit(href=`/${pathAdmin}/setting/account-admin/edit/${item.id}` aria-label=`Sửa ${item.fullName}`)
+                      i.fa-regular.fa-pen-to-square(aria-hidden="true")
+                    if item.id !== account.id
+                      if item.status === 'active'
+                        +listAction(`/${pathAdmin}/setting/account-admin/status/${item.id}/inactive`, "inactive", `Tạm dừng ${item.fullName}`, "fa-solid fa-user-lock", "inner-edit")
+                      else
+                        +listAction(`/${pathAdmin}/setting/account-admin/status/${item.id}/active`, "active", `Kích hoạt ${item.fullName}`, "fa-solid fa-user-check", "inner-edit")
+                  if permissions.includes("account-admin-delete") && item.subjectEditable && item.id !== account.id
+                    +listAction(`/${pathAdmin}/setting/account-admin/delete/${item.id}`, "delete", `Xóa ${item.fullName}`, "fa-regular fa-trash-can", "inner-delete")
           else
             tr
-              td(colspan="8") Chưa có tài khoản quản trị.
-
+              td(colspan="9" role="status") Không tìm thấy tài khoản phù hợp.
   +listPagination(pagination, accountAdminList.length, 'Trang tài khoản')

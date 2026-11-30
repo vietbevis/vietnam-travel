@@ -24,6 +24,9 @@ test('checkout writes a server-priced snapshot from validated booking fields wit
   t.mock.method(CheckoutAttempt, 'updateOne', async () => ({ upsertedCount: 1 }));
   t.mock.method(Order, 'findOne', () => ({ select: () => ({ session: async () => null }) }));
   t.mock.method(mongoose, 'startSession', async () => ({ withTransaction: work => work(), endSession: async () => {} }));
+  // This test isolates server pricing/DTO writes. Notification transaction atomicity
+  // is covered against real Mongo in g5-business-events, rather than faking a DB here.
+  t.mock.method(require('../helpers/admin-business-notification.helper'), 'order', async () => {});
   t.mock.method(Tour, 'exists', async () => true);
   t.mock.method(Tour, 'findOneAndUpdate', async () => ({ name: 'Fixture', locations: [locationFrom], departureDate, priceNewAdult: 50000, priceNewChildren: 25000, priceNewBaby: 0 }));
   t.mock.method(City, 'exists', () => ({ session: async () => true }));

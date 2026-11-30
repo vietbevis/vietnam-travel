@@ -1,5 +1,7 @@
 extends ../layouts/default.pug
 include ../partials/card-badge.pug
+include ../mixins/admin-list.pug
+include ../mixins/list-pagination.pug
 
 block main
   .ca-page
@@ -11,36 +13,17 @@ block main
           i.fa-solid.fa-plus
           | Phát hành thẻ
 
-    form.ca-filter(method="get")
-      .ca-filter-title
-        i.fa-solid.fa-filter
-        | Bộ lọc
-      .ca-field
-        label(for="keyword") Tên chủ thẻ hoặc mã thẻ
-        input#keyword(name="keyword" value=filters.keyword maxlength="120" placeholder="Nhập tên hoặc mã thẻ")
-      .ca-field
-        label(for="status") Trạng thái
-        select#status(name="status")
-          option(value="") Tất cả
-          each label, value in statusNames
-            option(value=value selected=filters.status===value)= label
-      .ca-field
-        label(for="cardType") Loại thẻ
-        select#cardType(name="cardType")
-          option(value="") Tất cả
-          option(value="customer" selected=filters.cardType==='customer') Khách hàng
-          option(value="staff" selected=filters.cardType==='staff') Nhân viên
-      .ca-actions
-        button.ca-btn(type="submit")
-          i.fa-solid.fa-magnifying-glass
-          | Lọc
-        a.ca-reset(href=`/${pathAdmin}/card/list`)
-          i.fa-solid.fa-rotate-left
-          | Xóa bộ lọc
-
-    p.ca-meta
-      span Tổng <strong>#{pagination.total}</strong> thẻ
-      span Trang #{pagination.page}/#{pagination.pages}
+    - const listUrl = `/${pathAdmin}/card/list`
+    form(method="get" action=listUrl data-admin-list data-resource="card")
+      input(type="hidden" name="pageSize" value=pagination.limit)
+      .section-4
+        .inner-wrap
+          +listFilter('status', 'Trạng thái', Object.entries(statusNames).map(([value, label]) => ({value, label})), filters.status)
+          +listFilter('cardType', 'Loại thẻ', [{value:'customer',label:'Khách hàng'},{value:'staff',label:'Nhân viên'}], filters.cardType)
+          +listReset(listUrl)
+      .section-5
+        .inner-wrap
+          +listSearch('keyword', 'Tìm tên chủ thẻ hoặc mã thẻ', filters.keyword, null, false, 120)
 
     .ca-table-wrap
       table.ca-table
@@ -49,30 +32,24 @@ block main
             th Mã thẻ
             th Chủ thẻ
             th Loại thẻ
-            th Trạng thái
+            th Trạng thái hệ thống
+            th PIN chip
             th.ca-num Số dư server (đ)
         tbody
           each card in cards
             tr(data-card-row)
               td
-                a.ca-code(href=`/${pathAdmin}/card/detail/${card.cardId}`)= card.cardId
-              td #{card.owner && (card.owner.fullName || card.owner.email) || 'Không còn thông tin chủ thẻ'}
+                a.ca-code(href=`/${pathAdmin}/card/detail/${card.cardId}?list=${encodeURIComponent(listQuery)}`)= card.cardId
+              td #{card.owner && card.owner.fullName || 'Không còn thông tin chủ thẻ'}
               td= card.cardType==='customer'?'Khách hàng':'Nhân viên'
               td
                 +cardBadge(card.status, statusNames)
+              td Chưa xác định
               td.ca-num= card.balance.toLocaleString('vi-VN')
           if !cards.length
             tr.ca-empty
-              td(colspan="5")
+              td(colspan="6")
                 i.fa-regular.fa-id-card
                 | Không có thẻ phù hợp.
 
-    nav.ca-pagination(aria-label="Phân trang thẻ")
-      if pagination.previous
-        a(href=pagination.previous)
-          i.fa-solid.fa-chevron-left
-          | Trang trước
-      if pagination.next
-        a(href=pagination.next)
-          | Trang sau
-          i.fa-solid.fa-chevron-right
+    +listPagination(pagination, cards.length, 'Phân trang thẻ', {className:'ca-pagination'})

@@ -10,12 +10,16 @@ const cookieParser = require('cookie-parser');
 const flash = require('express-flash');
 const session = require('express-session');
 const { errorHandler } = require('./middlewares/http-route.middleware');
+const http = require('node:http');
+const notifications = require('./helpers/admin-notification.helper');
+const notificationSocket = require('./helpers/admin-notification-socket.helper');
+const { websiteInfo } = require('./middlewares/website-info.middleware');
 
 const app = express()
 const port = Number(process.env.PORT) || 3002
 
 // Kết nối Database
-database.connect();
+const databaseReady = database.connect();
 
 // Thiết lập views
 app.set('views', path.join(__dirname, "views"));
@@ -26,6 +30,7 @@ app.use(express.static(path.join(__dirname, "public")));
 
 // Tạo biến toàn cục trong file PUG
 app.locals.pathAdmin = variableConfig.pathAdmin;
+app.locals.settingWebsiteInfo = {};
 app.locals.cardAgentUrl = process.env.CARD_AGENT_URL;
 const tinyCloudKey = process.env.TINYMCE_API_KEY || '';
 app.locals.tinyMceSrc = /^[A-Za-z0-9_-]{12,128}$/.test(tinyCloudKey) && tinyCloudKey !== 'your_tiny_cloud_api_key'
@@ -51,6 +56,13 @@ app.use(session({
 }));
 app.use(flash());
 
+// Branding is presentation data, independent of gateway callbacks and JSON APIs.
+app.use((req, res, next) => {
+  if (!['GET', 'HEAD'].includes(req.method) || req.accepts(['html', 'json']) !== 'html' ||
+      req.path === '/order/payment-vnpay-result' || /^\/(?:card-api|socket\.io|assets|admin\/assets)(?:\/|$)/.test(req.path)) return next();
+  return websiteInfo(req, res, next);
+});
+
 // Thiết lập đường dẫn
 app.use(`/${variableConfig.pathAdmin}`, adminRoutes);
 app.use("/", clientRoutes);
@@ -60,7 +72,16 @@ app.use('/'+variableConfig.pathAdmin+'/account', require('./controllers/client/c
 app.use(`/${variableConfig.pathAdmin}/card`, require('./controllers/client/card-api.controller').errorHandler);
 app.use(errorHandler);
 
-app.listen(port, () => {
+const server = http.createServer(app);
+notificationSocket.attach(server);
+server.listen(port, () => {
   require('./helpers/wallet-hold.helper').startWalletHoldRelease();
   console.log(`Website đang chạy trên cổng ${port}`)
-})
+});
+databaseReady.then(async () => {
+  if (require('mongoose').connection.readyState !== 1) return;
+  await notifications.initialize(); notifications.start();
+}).catch(() => console.error('Chưa khởi động được hàng đợi thông báo Admin.'));
+function stopNotifications() { notifications.stop(); server.close(); }
+process.once('SIGTERM', stopNotifications);
+process.once('SIGINT', stopNotifications);

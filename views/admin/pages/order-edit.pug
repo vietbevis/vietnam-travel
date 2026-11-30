@@ -26,7 +26,7 @@ block main
         label(class="inner-label" for="paymentMethod") Phương thức thanh toán
         select(id="paymentMethod" name="paymentMethod" disabled=!canEditPayment)
           if !paymentMethod.some(item => item.value === orderDetail.paymentMethod)
-            option(value="" selected disabled) Không có dữ liệu
+            option(value="" selected disabled)= orderDetail.paymentMethod === 'momo' ? 'MoMo (ngừng hỗ trợ)' : 'Không có dữ liệu'
           each item in paymentMethod
             option(
               value=item.value
@@ -93,10 +93,17 @@ block main
       if refundInfo
         .inner-group.inner-two-col
           .inner-order-refund-note
-            | Đã hoàn
-            if refundInfo.amount
-              |  #[strong #{refundInfo.amount.toLocaleString("vi-VN")} đ]
-            |  vào ví thẻ (mã giao dịch #{refundInfo.txRef}): #{refundInfo.statusLabel}.
+            p
+              strong Khoản hoàn tiền đơn hàng
+              if refundInfo.amount
+                |  · #{refundInfo.amount.toLocaleString("vi-VN")} đ
+            p= refundInfo.statusLabel
+            if refundInfo.txRef
+              div Giao dịch hoàn gốc #[strong #{refundInfo.txRef}]
+            if refundInfo.leafTxRef && refundInfo.leafTxRef !== refundInfo.txRef
+              div Giao dịch trên thẻ nhận hoàn sau cấp lại #[strong #{refundInfo.leafTxRef}]
+            if refundInfo.payoutTxRef
+              div Bút toán hoàn tiền mặt #[strong #{refundInfo.payoutTxRef}]
       if canEdit
         noscript
           p.form-status.inner-two-col Bật JavaScript để xác nhận thay đổi trạng thái hoặc thanh toán. Có thể lưu thông tin liên hệ trực tiếp.

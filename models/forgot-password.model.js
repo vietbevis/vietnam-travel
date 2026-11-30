@@ -8,6 +8,7 @@ const schema = new mongoose.Schema(
     key: String,
     cardId: String,
     customerId: String,
+    authEpoch: Number,
     otpHash: String,
     salt: String,
     attempts: {type:Number,default:0},

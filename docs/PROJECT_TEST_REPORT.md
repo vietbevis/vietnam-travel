@@ -1,5 +1,53 @@
 # Báo cáo kiểm thử baseline — Vietnam Travel
 
+**Lượt mới nhất G5 mạng xã hội/chuyển khoản30/11:** full Node/Mongo **774 PASS (294 unit +480 integration),0 FAIL,0 SKIP** tại `.superpowers/g31/g5-website-verified-run-kLA6G6/`; **76/76 Pug**, syntax JS/CJS sửa PASS. Browser fixture `bcb5434818a6003d`: **6 nhóm mới360/1440 +18 nhóm G5 cũ +342 kiểm tra57 route/6 viewport PASS**,0 page errors. `.superpowers/g5-website/result.json` và ảnh, `.superpowers/g5/browser-actions.json`, `browser-report.md` ghi bằng chứng. MoMo không tạo mới, đơn lịch sử vẫn đọc; bank không tự paid. Provider/QR test là mock, FilePond không tải trong browser harness nên kiểm native fallback; quét QR thật/chuyển tiền/điện thoại vật lý NOT_RUN. Source Java không đổi; Applet266/Agent31 phía dưới là kết quả lịch sử, không cộng vào lượt774. [Thay đổi](G5_REPORT.md#bổ-sung-mạng-xã-hội-và-chuyển-khoản--30112026) · [Nghiệm thu G5-02A](MANUAL_TEST_GUIDE.md#g5-02a--mạng-xã-hội-và-chuyển-khoản).
+
+Lượt đầu có lỗi harness mới (locals permissions thiếu và assertion readonly quét cả nút tìm kiếm header); đã sửa harness, không nới quyền sản phẩm. Toàn suite sau sửa PASS như trên. Diff whitespace của các file bổ sung PASS khi nhận CRLF; cảnh báo CRLF trong `yarn.lock` và phần có sẵn giữ nguyên.
+
+**Bổ sung UI/phạm vi theo phản hồi30/11:** Xóa bộ lọc Nhóm quyền, icon trạng thái account và hướng dẫn định danh chip đã sửa. Lượt scoped mới đạt **62 PASS (20 unit +27 customer +15 staff),0 FAIL,0 SKIP**, Pug75/75; browser360/1440 kiểm reset bằng bàn phím, xác nhận đổi trạng thái hai chiều và render icon Font Awesome thật,0 page errors. Log `.superpowers/g5-followup/`; nguồn/hướng dẫn tại [G5_REPORT](G5_REPORT.md#bổ-sung-theo-phản-hồi-chủ-dự-án30112026). Tự sửa họ tên/ngày sinh/ảnh chip đã REMOVED_BY_OWNER; guard từ chối Client vẫn được kiểm. Mốc1.059 test bên dưới là hồi quy G5 trước lượt chỉnh UI này, không được hiểu là đã chạy lại toàn bộ sau thay đổi.
+
+**Mốc G5 ban đầu ngày30/11/2026 trước bổ sung: 1.059 PASS, 0 FAIL, 0 SKIP** (Node287 + Mongo475 + Applet266 + Agent31). Pug75/75; browser57 routes ×6 viewports =342 checks;18 nhóm G5 và9 nhóm hồi quy G4 browser/jCardSim PASS. Chủ dự án chưa nghiệm thu G5. [Báo cáo](G5_REPORT.md) · [Chi tiết](#g5--hồi-quy-admin-và-thông-báo) · [Guide10 nhóm](MANUAL_TEST_GUIDE.md#g5--nghiệm-thu-10-nhóm-admin-và-thông-báo).
+
+## G5 · Hồi quy Admin và thông báo
+
+Source trên HEAD `08932ce` + phần G4/G4.1 có sẵn và G5 uncommitted. Đủ10 mục được chủ dự án duyệt triển khai, **IMPLEMENTED/TESTED trên fixture**, chờ owner acceptance. Không commit/push, không G6. Source review độc lập đã đóng G5-REVIEW-01/02 và không còn Critical/Important trong phạm vi kiểm.
+
+| Bộ kiểm tra cuối | Kết quả | Bằng chứng và giới hạn |
+|---|---|---|
+| Node unit/schema/logic/render + HTTP Agent jCardSim | **287 PASS, 0 FAIL, 0 SKIP** | `.superpowers/g31/g5-verified-run-qU9IPL/node.log`, Node thực thi toàn bộ `test/*.test.js`, AGENT_URL riêng32058. |
+| Mongo/HTTP/transaction/socket/CLI, chạy tuần tự | **475 PASS, 0 FAIL, 0 SKIP** | `.superpowers/g31/g5-verified-run-qU9IPL/integration.log`, replica set mới27018, `vietnam-travel-smartcard-test`, có native polling/WebSocket thật. |
+| Applet Java | **266 PASS, 0 FAIL, 0 SKIP** | Gradle9.7.0 offline, `--no-daemon --rerun-tasks :applet:test :agent:test`; `.superpowers/g5/gradle.log`, XML trong `smartcard/applet/build/test-results/test`. |
+| Agent Java | **31 PASS, 0 FAIL, 0 SKIP** | Cùng lượt Gradle; XML `smartcard/agent/build/test-results/test`. Không là thẻ PC/SC vật lý. |
+| Tổng bốn suite trên | **1.059 PASS, 0 FAIL, 0 SKIP** | Không cộng chồng các lượt scoped/retry, Pug hoặc viewport vào tổng này. |
+| Pug và syntax | **75/75 Pug;57 JS/CJS;0 lỗi** | Biên dịch toàn bộ `views`; syntax check các file G5 có thay đổi. |
+| Browser G5 actual actions, 360/1440 | **18 nhóm PASS;0 FAIL;0 page errors** | `.superpowers/g5/browser-actions-verified.log`, `browser-actions.json`; source cuối, HTTP/click/modal/DB thực trên fixture. |
+| Browser route/state matrix | **57×6 =342 checks;0 issue** | `.superpowers/g5/browser-matrix-verified.log`, widths320/360/390/768/1024/1440; 200/403/404 và các surface G2/G3/G4/G5. |
+| Browser G4 lifecycle với jCardSim | **9 nhóm PASS;0 FAIL;0 baseline observation** | `.superpowers/g5/browser-g4-lifecycle-verified.log`; thực hiện sau G5, có checkout cart/ví, PIN/card/profile/photo/receipt/reset. |
+
+Lệnh tái chạy Node/Mongo (cần hai cổng trống, runner tự tạo/dừng process sở hữu):
+
+```powershell
+$env:G2_MONGO_PORT='27018'
+$env:G2_AGENT_PORT='32058'
+node .superpowers/g31/run-suites.cjs g5-verified
+```
+
+Browser cuối RunID **`c8eed1c3df51de8c`** trên fixture `--g5`, database riêng `vietnam-travel-g16-acceptance-c8eed1c3df51de8c`, Mongo dbpath được đối chiếu RunID. Sau chạy, launcher và Console riêng dừng; probes xác nhận3302/3303/27022/32033 và IPv6 3304 đóng. Script tái chạy và đầy đủ route inventory tại `.superpowers/g5/browser-report.md`; hướng dẫn owner tại [G5 manual](MANUAL_TEST_GUIDE.md#g5--nghiệm-thu-10-nhóm-admin-và-thông-báo).
+
+Các ca quan trọng mới: contact canonical/duplicate đồng thời/restore/xóa bulk rollback; account/Role count/filter/last-manager/high-role/sharedlocks; hai tiến trình staff issue-vs-account-delete cả hai thứ tự; sessionVersion/email/thẻ/expiry recheck; Role delete-vs-assignment; readonly own-card metadata; initial/inactive/OTP/reset-only; recipient snapshot/offline/idempotency/read state/cross-account/read-all watermark; socket staged/no-exp/expired/inactive/deleted/roleless/same-origin và real expiry/logout/card lock/revoke; source event commit/rollback/checkout intent retry; receipt mất HTTP ACK; watch quá hạn và TTL/superseded op; CLI native read-only documents/indexes trước/sau.
+
+Các lượt lỗi trung gian được giữ để truy nguyên, không là kết quả cuối:
+
+- Unit adapter entrypoint cũ và unit checkout pricing boundary chưa mock dependency notification mới:2 FAIL; đã sửa adapter, giữ assertion chống lộ OTP/giá từ server, final287/287.
+- G5-REVIEW-01: quick-status mất WeakMap context; RED14PASS/1FAIL → GREEN15/15 với original attached request, thẻ khóa và JWT hết hạn.
+- Socket lifecycle RED8PASS/1FAIL cho logout và lại8/1 cho biến thể slash/case. Ngắt socket đặt trực tiếp tại `logoutPost`; scoped9/9 rồi full475/475. Lượt trước khi thêm timeout có test treo và được dừng; không báo PASS lượt bị dừng.
+- `g5-final-run-PWVoQD`: Node287 PASS, Mongo474 PASS/1 FAIL ở `inactive ancestor hides linked tours in Client browsing, cart and transactional checkout` (`g2-admin-lists.test.js:420`). Root sửa branding-only skip để category locals vẫn phục vụ POST/cart. Final `g5-verified-run-qU9IPL`475/475 xác nhận regression được khôi phục.
+- Browser harness selector trùng modal PIN, drain ở process khác bus website và baseline fan-out chưa xong được sửa ở runner, không đổi business code để làm test qua. Lượt source cuối18/18 và342/342 thay các snapshot trước đó.
+
+Provider Cloudinary/SMTP/gateway là mock có nhãn; browser notification nguồn tổng hợp, còn nguồn nghiệp vụ thật được kiểm riêng bằng HTTP/Mongo. Chromium mobile viewport không thay nghiệm thu điện thoại vật lý. PC/SC/thẻ thật, dịch vụ Internet thật, database demo/Role thật, backfill/migration và deployment **NOT_RUN**. Trạng thái BLOCKED/REMOVED_BY_OWNER ở G4.1 giữ nguyên; chưa chuyển DONE V3 hay owner accepted.
+
+**G4 trên checkpoint `08932ce` đạt 961 PASS, 0 FAIL, 0 SKIP.** Chủ dự án xác nhận PASS 6/6 nhóm đã bàn giao. G4.1 FIX đạt **965 PASS, 0 FAIL, 0 SKIP**, Pug **73/73**, Chromium **324/324** theo ma trận. [Kết quả G4](#g4--smart-card) · [Kết quả G4.1 FIX](#g41-fix--hồi-quy)
+
 **Baseline checkpoint G3/G3.1 từ mốc G2 `2e1e450` đạt 938 PASS, 0 FAIL, 0 SKIP.** Pug 73/73, Chromium 324/324. Chủ dự án xác nhận G3 PASS 3/3 nhóm chức năng và G3.1 PASS 2/2 nhóm giao diện. [Báo cáo G3.1](G3_1_REPORT.md) · [Kết quả chi tiết](#g31--hồi-quy-giao-diện)
 
 **G3 trên checkpoint `2e1e450` đạt 935 PASS, 0 FAIL, 0 SKIP.** Pug 72/72, Chromium 324/324. [Báo cáo G3](G3_REPORT.md) · [Kết quả chi tiết](#g3--kiểm-thử-dashboard-và-khách)
@@ -206,3 +254,44 @@ Chủ dự án xác nhận manual PASS 2/2 nhóm, gồm G31-01 Dashboard và G31
 | Chromium 54 route/trạng thái × 6 viewport | 324/324 | 324/324 | 0 / 0 |
 
 Ba ca Node mới kiểm 40 binding, HTML restricted và semantics hồ sơ. Browser riêng bấm disclosure/nút mở đơn, đổi tháng, kiểm chart và 40 giá trị, lỗi mạng, race, hướng quay lại đúng query qua nhiều tab, bảng cuộn và quyền. Kết quả, ảnh 360/1440 px và mã thoát trong `.superpowers/g31/`. [Báo cáo G3.1 và phạm vi NOT_RUN](G3_1_REPORT.md#kiểm-thử)
+
+## G4 · Smart Card
+
+| Bộ kiểm thử | Checkpoint G3/G3.1 chạy lại | G4 PASS | FAIL / SKIP |
+|---|---:|---:|---:|
+| Node với Agent jCardSim | 250 | 252 | 0 / 0 |
+| Node tích hợp MongoDB replica set tuần tự | 391 | 412 | 0 / 0 |
+| Java Card Applet | 266 | 266 | 0 / 0 |
+| Java Agent | 31 | 31 | 0 / 0 |
+| **Tổng** | **938** | **961** | **0 / 0** |
+| Pug compile | 73/73 | 73/73 | 0 / 0 |
+| Chromium · 54 route/trạng thái × 6 viewport | 324/324 | 324/324 | 0 / 0 |
+
+Suite Node/MongoDB dùng replica set loopback cổng 27018 và Agent 32037. Log cuối ở `.superpowers/g31/g4-final-run-leYeIb/`. Gradle chạy `:applet:test :agent:test :agent:installDist` với `--offline --rerun-tasks`. Số Java lấy từ XML. Ma trận Chromium dùng fixture mới, sáu viewport 320/360/390/768/1024/1440. Log ở `.superpowers/g4/final-matrix-fresh.log`.
+
+Hồi quy Chromium G2 chạy 18 thao tác modal cùng bộ lọc/phân trang và bulk danh mục, tour, đơn, 0 lỗi trang. Hồi quy G3/G3.1 đối chiếu 40 chỉ số, quyền hồ sơ, phản hồi đến sai thứ tự, lọc và điều hướng. Lượt Agent riêng tiêm phiên bản applet không hỗ trợ vào phản hồi GET_PUBLIC_INFO và kiểm bị từ chối trước PIN/phiên. Log tương ứng ở `.superpowers/g4/g2-browser-regression.log`, `g3-ui-regression.log` và `incompatible-transport.log`.
+
+| Nhóm | Bằng chứng mục tiêu |
+|---|---|
+| G4.1 | DOM tái hiện giữ dữ liệu chip cũ rồi chạy xanh. Chromium/jCardSim 9/9 nhóm luồng vòng đời. Có ba cách phát hành, đổi PIN, đọc/ghi hồ sơ/JPEG, lỗi Agent ở lớp transport, PIN sai năm lần và reset giữ 100.000 đ, một vé cùng ảnh. |
+| G4.2 | Suite phát hành 29/29 và suite vòng đời/Admin 22/22. Kiểm chuẩn hóa, race, ảnh chỉ cập nhật lúc finish, tra cứu và mất response, thu hồi chặn dấu check-in khi bản ghi thao tác đã hết hạn. Cấp lại qua Chromium/jCardSim chuyển 800.000 đ, khoản nạp chờ 30.000 đ và một vé sang thẻ mới. |
+| G4.3 | Suite khách 26/26 và suite hủy/hoàn 20/20. Kiểm lịch sử thẻ cũ thuộc đúng chủ, khoản cổng tới muộn, cap, receipt, hoàn tiền mặt và rollback. Chromium nạp tiền mặt 20.000 đ một lần trên thẻ cấp lại và đọc thấy 850.000 đ. Lượt khác dùng VNPay mock và checkout qua jCardSim, làm mất phản hồi rồi đối chiếu tồn và hoàn. |
+| G4.4 | Suite check-in 16/16. Kiểm ngày VN, số mục vé và số khách, phân trang, loại vé hủy legacy khỏi quét/ghi và giữ chốt pending. Chromium lọc chuyến, xác nhận ba vé, hủy modal, mất một response xác nhận và quét lại. |
+| G4.5 | Chromium thao tác 4/4 nhóm tra cứu, gồm lọc theo tên không dấu, 202 thẻ, Enter, F5/Back/Forward, trang nhật ký/giao dịch độc lập và giới hạn vai trò. |
+| G4.6 | Suite email HTTP/MongoDB 7/7. Kiểm nonce đúng mục đích, cùng phiên, thẻ thay thế, TTL, thử sai, hai chủ tranh địa chỉ, epoch và rollback audit. Chromium kiểm lọc ví, xác thực thẻ qua jCardSim, OTP sai, hai OTP hợp lệ và đăng nhập lại. |
+
+Hai yêu cầu **REMOVED_BY_OWNER** giữ trạng thái. **NOT_RUN** cho PC/SC, thẻ vật lý/CAP, SMTP/Cloudinary thật, gateway sandbox/live, demo DB và migration Role. Tự sửa họ tên, ngày sinh và ảnh chip **BLOCKED** ở applet v1. [Đối chiếu và thiết kế](G4_REPORT.md)
+
+## G4.1 FIX · Hồi quy
+
+| Bộ kiểm thử | G4 baseline PASS | G4.1 FIX PASS | FAIL / SKIP |
+|---|---:|---:|---:|
+| Node và Agent jCardSim | 252 | 253 | 0 / 0 |
+| HTTP/Mongo replica set, chạy tuần tự | 412 | 415 | 0 / 0 |
+| Java Card applet | 266 | 266 | 0 / 0 |
+| Java Agent | 31 | 31 | 0 / 0 |
+| **Tổng** | **961** | **965** | **0 / 0** |
+
+- Thêm một ca Node về hủy PIN và đổi thẻ trong modal. Thêm ba ca Mongo về scanner hiện khi chưa chọn chuyến, đối chiếu hai đơn cùng thẻ theo đúng ngày và từ chối tự sửa định danh trên v1. Ca trang âm kiểm HTTP 200 và trang 1 theo đặc tả mới. Ca khác vẫn kiểm bộ lọc trạng thái không hợp lệ bị từ chối. [Scanner](../test/card-admin.test.js) · [Check-in](../test/integration/ticket-checkin.test.js) · [Hồ sơ v1](../test/integration/card-customer.test.js)
+- Build `:agent:installDist` thành công. Pug **73/73**. Chromium **54 route/trạng thái × 6 viewport = 324/324**, 0 issue ghi nhận. G41F-01 kiểm trang 20/41, F5/Back/Forward, clamp và quyền. G41F-02 kiểm bố cục 320/360/390/768/1024/1440, PIN và ba đơn thật trên chip ảo qua hai lượt success/partial. G41F-03 kiểm tương thích v1 và từ chối định danh. Luồng đổi email hai OTP chạy lại thành công bằng Chromium, Agent và mailbox mock.
+- **BLOCKED/NOT_RUN** cho ghi và phục hồi định danh capability mới. PC/SC, thẻ vật lý, EEPROM/CAP mới, demo DB, gateway thật, SMTP thật và Cloudinary thật **NOT_RUN**. [Số chạy, log và trình tự nghiệm thu](G4_1_FIX_REPORT.md#review-và-kiểm-thử)

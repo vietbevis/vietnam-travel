@@ -1,5 +1,6 @@
 extends ../layouts/default.pug
 include ../mixins/card-audit.pug
+include ../mixins/admin-list.pug
 include ../mixins/list-pagination.pug
 
 block main
@@ -7,41 +8,23 @@ block main
     h1.box-title Nhật ký thẻ
     p.ca-subtitle Nhật ký chỉ xem, theo thời gian Việt Nam; mới nhất trước.
 
-    form.ca-filter(method="get")
-      .ca-filter-title
-        i.fa-solid.fa-filter
-        | Bộ lọc
-      .ca-field
-        label(for="cardId") Mã thẻ
-        input#cardId(name="cardId" value=filters.cardId maxlength="32" placeholder="Mã thẻ")
-      .ca-field
-        label(for="action") Thao tác
-        input#action(name="action" value=filters.action maxlength="80" list="card-audit-actions" placeholder="Chọn hoặc nhập mã thao tác")
-        datalist#card-audit-actions
-          each label, action in auditActions
-            option(value=action label=label)
-      .ca-field
-        label(for="actorId") Mã người thực hiện
-        input#actorId(name="actorId" value=filters.actorId maxlength="24")
-      .ca-field
-        label(for="result") Kết quả
-        select#result(name="result")
-          option(value="") Tất cả
-          option(value="success" selected=filters.result==='success') Thành công
-          option(value="fail" selected=filters.result==='fail') Thất bại
-      .ca-field
-        label(for="from") Từ ngày
-        input#from(type="date" name="from" value=filters.from)
-      .ca-field
-        label(for="to") Đến hết ngày
-        input#to(type="date" name="to" value=filters.to)
-      .ca-actions
-        button.ca-btn(type="submit")
-          i.fa-solid.fa-magnifying-glass
-          | Lọc nhật ký
-        a.ca-reset(href=`/${pathAdmin}/card/log`)
-          i.fa-solid.fa-rotate-left
-          | Xóa bộ lọc
+    - const listUrl = `/${pathAdmin}/card/log`
+    - const actions = Object.entries(auditActions).map(([value, label]) => ({value, label}))
+    - if (filters.action && !Object.hasOwn(auditActions, filters.action)) actions.push({value:filters.action,label:filters.action})
+    form(method="get" action=listUrl data-admin-list data-resource="card-log")
+      input(type="hidden" name="pageSize" value=pagination.limit)
+      .section-4
+        .inner-wrap
+          +listFilter('action', 'Thao tác', actions, filters.action)
+          +listFilter('result', 'Kết quả', [{value:'success',label:'Thành công'},{value:'fail',label:'Thất bại'}], filters.result)
+          +listDate('from', 'Từ ngày', filters.from)
+          +listDate('to', 'Đến hết ngày', filters.to)
+          +listReset(listUrl)
+      .section-5
+        .inner-wrap
+          +listSearch('cardId', 'Tìm chính xác mã thẻ', filters.cardId, null, false, 32)
+          +listSearch('actorId', 'Tìm chính xác mã người thực hiện', filters.actorId, null, false, 24)
+          +listSearch('keyword', 'Tìm theo thao tác, thẻ hoặc tác nhân', filters.keyword, null, false, 80)
 
     +cardAudit(logs, true)
-    +listPagination(pagination, logs.length, 'Trang nhật ký')
+    +listPagination(pagination, logs.length, 'Trang nhật ký', {className:'ca-pagination'})

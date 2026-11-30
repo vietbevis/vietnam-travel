@@ -1,5 +1,6 @@
 const router=require('express').Router();
 const C=require('../../controllers/client/account.controller');
+const email=require('../../controllers/client/customer-email.controller');
 const auth=require('../../middlewares/client/customer-auth.middleware');
 const { upload }=require('../../middlewares/admin/image-upload.middleware');
 const { asyncRoute }=require('../../middlewares/http-route.middleware');
@@ -9,6 +10,9 @@ router.get('/card',C.cardAccess,C.card);
 router.get('/card/snapshot',auth.apiRequired,C.snapshot);
 router.get('/profile',auth.required,C.profile);
 router.patch('/profile/web',auth.apiRequired,C.requireProfileOrigin,upload.single('webAvatar'),asyncRoute(C.profileWebPatch));
+router.post('/profile/email/challenge',auth.apiRequired,email.challenge);
+router.post('/profile/email/verify',auth.apiRequired,email.verify);
+router.post('/profile/email/confirm',auth.apiRequired,email.confirm);
 router.get('/card-lock',C.lock);
 router.post('/card-lock/otp',C.sendOtp);
 router.post('/card-lock/confirm',C.confirmLock);

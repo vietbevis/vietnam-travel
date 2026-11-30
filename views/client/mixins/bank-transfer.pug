@@ -1,0 +1,18 @@
+mixin bankTransfer(info, order)
+  - const bankInfo = info || {}
+  .bank-transfer(data-bank-transfer)
+    .inner-title Chuyển khoản ngân hàng
+    if bankInfo.bankAccountName && bankInfo.bankAccountNumber && bankInfo.bankName
+      p.inner-text Chủ tài khoản: #[strong= bankInfo.bankAccountName]
+      p.inner-text Số tài khoản: #[strong= bankInfo.bankAccountNumber]
+      p.inner-text Ngân hàng: #[strong= bankInfo.bankName]
+      if order
+        p.inner-text Nội dung chuyển khoản: #[strong= order.orderCode]
+        p.inner-text Số tiền: #[strong #{order.total.toLocaleString('vi-VN')} đ]
+      else
+        p.inner-text Sau khi đặt tour, chuyển đúng số tiền và ghi mã đơn hàng trong nội dung chuyển khoản.
+      if bankInfo.bankQr
+        img.bank-transfer-qr(src=bankInfo.bankQr alt="Mã QR tài khoản nhận chuyển khoản" loading="lazy" width="240" height="240")
+      p.inner-text Kiểm tra đúng tài khoản và số tiền trong ứng dụng ngân hàng trước khi chuyển. Nhân viên sẽ xác nhận sau khi kiểm tra tiền thực nhận.
+    else
+      p.inner-text Vui lòng liên hệ nhân viên để nhận thông tin thanh toán của đơn hàng.

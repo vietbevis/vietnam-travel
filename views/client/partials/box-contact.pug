@@ -1,28 +1,19 @@
-// Box Contact
-.box-contact
+- const socialSettings = (typeof settingWebsiteInfo !== 'undefined' && settingWebsiteInfo) || {}
+- const safeSocialUrl = value => { try { const url = new URL(value); return typeof value === 'string' && !/[\u0000-\u0020\\]/.test(value) && ['http:', 'https:'].includes(url.protocol) && url.hostname && !url.username && !url.password ? value : ''; } catch { return ''; } }
+- const socials = [{ key: 'facebookUrl', label: 'Facebook', icon: 'fa-facebook-f' }, { key: 'youtubeUrl', label: 'YouTube', icon: 'fa-youtube' }, { key: 'zaloUrl', label: 'Zalo' }, { key: 'tiktokUrl', label: 'TikTok', icon: 'fa-tiktok' }, { key: 'instagramUrl', label: 'Instagram', icon: 'fa-instagram' }]
+mixin socialIcon(social)
+  if social.icon
+    i.fa-brands(class=social.icon aria-hidden="true")
+  else
+    img.social-zalo(src="/assets/images/zalo.svg" alt="" aria-hidden="true" width="30" height="20")
+.box-contact(aria-label="Mạng xã hội")
   ul
-    li
-      a(
-        target="_blank" 
-        href="#"
-        )
-        i.fa-brands.fa-facebook-f
-    li
-      a(
-        target="_blank" 
-        href="#"
-        )
-        i.fa-brands.fa-instagram
-    li
-      a(
-        target="_blank" 
-        href="#"
-        )
-        i.fa-brands.fa-viber
-    li
-      a(
-        target="_blank" 
-        href="#"
-        )
-        i.fa-brands.fa-youtube
-// End Box Contact
+    each social in socials
+      - const socialUrl = safeSocialUrl(socialSettings[social.key])
+      li
+        if socialUrl
+          a(href=socialUrl target="_blank" rel="noopener noreferrer" aria-label=social.label title=social.label)
+            +socialIcon(social)
+        else
+          span.social-disabled(aria-label=social.label aria-disabled="true" title=`${social.label}: chưa cập nhật liên kết`)
+            +socialIcon(social)

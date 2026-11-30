@@ -39,6 +39,43 @@ it('login rejects foreign purpose expiry signature staff locked revoked and dele
 it('nonce concurrency issues a single session and cross-origin strict input cannot login or logout',async()=>{const body=await proof();const results=await Promise.all([request('/card-api/login/verify',body,''),request('/card-api/login/verify',body,'')]);assert.deepEqual(results.map(r=>r.status).sort(),[200,401]);for(const url of ['/card-api/login/challenge','/card-api/logout'])assert.equal((await request(url,{},token,{origin:'https://other.example'})).status,403);assert.equal((await request('/card-api/login/challenge',{purpose:'login-staff'},'')).status,400);assert.equal((await request('/card-api/logout',{})).headers.get('set-cookie').includes('customerToken=;'),true);});
 it('middleware rejects forged expired foreign owner and next request after lock or revoke',async()=>{for(const bad of [token+'x',jwt.sign({customerId:customer.id,cardId:card.cardId},process.env.JWT_SECRET,{expiresIn:-1}),jwt.sign({customerId:'11'.repeat(12),cardId:card.cardId},process.env.JWT_SECRET)]){const r=await request('/account/card',undefined,bad);assert.equal(r.status,302);assert.match(r.headers.get('set-cookie'),/customerToken=;/);}for(const status of ['locked','revoked']){await Card.updateOne({_id:card.id},{$set:{status,isCurrent:status==='locked'}});assert.equal((await request('/account/card')).status,302);assert.equal((await request('/card-api/profile/build',{phone:'0902222222',emergencyName:'Mẹ',emergencyPhone:'0903333333'})).status,401);}});
 it('account renders persisted tier spend pending balance and transaction history without exposing proof',async()=>{await Tx.create({cardId:card.cardId,txRef:'11'.repeat(8),type:'credit',source:'cash',amount:10000,status:'pending-card'});const r=await request('/account/card');assert.equal(r.status,200,r.text);for(const text of ['Gold','35.000.000','700.000','10.000','1111111111111111'])assert.ok(r.text.includes(text),text);assert.ok(!r.text.includes(modulus));assert.equal(r.headers.get('cache-control'),'no-store');});
+it('wallet pages include owned historical cards, filter by source, and keep pending totals independent',async()=>{
+  const oldId='A1'.repeat(16),foreignId='A2'.repeat(16);
+  const foreign=await Customer.create({fullName:'Foreign wallet',email:'foreign-wallet@example.test'});
+  await Card.create([
+    {cardId:oldId,cardType:'customer',ownerId:customer.id,status:'revoked',isCurrent:false},
+    {cardId:foreignId,cardType:'customer',ownerId:foreign.id,status:'active'}
+  ]);
+  await Tx.insertMany([
+    ...Array.from({length:6},(_,i)=>({cardId:oldId,txRef:'DD0000000000000'+i,type:'debit',source:'refund',amount:10000,status:'done',createdAt:new Date(1000+i)})),
+    {cardId:foreignId,txRef:'EEEEEEEEEEEEEEEE',type:'debit',source:'refund',amount:15000,status:'done'},
+    {cardId:card.cardId,txRef:'AAAAAAAAAAAAAAAA',type:'credit',source:'cash',amount:50000000,status:'pending-card'},
+    {cardId:card.cardId,txRef:'BBBBBBBBBBBBBBBB',type:'credit',source:'vnpay',amount:25000,status:'reconciliation'}
+  ]);
+  const first=await request('/account/card?walletSource=refund&walletPage=1&cardId='+foreignId);
+  assert.equal(first.status,200);
+  assert.match(first.text,/DD00000000000005/);
+  assert.match(first.text,/Chi tiền khi thu hồi/);
+  assert.doesNotMatch(first.text,/DD00000000000000|EEEEEEEEEEEEEEEE|AAAAAAAAAAAAAAAA/);
+  const last=await request('/account/card?walletSource=refund&walletPage=9999');
+  assert.match(last.text,/DD00000000000000/);
+  const summary=await request('/account/card/snapshot?walletSource=refund');
+  assert.equal(summary.pendingCredit,50000000);
+  assert.equal(summary.pending.held,50000000);
+  assert.equal(summary.pending.reconciliationAmount,25000);
+});
+it('late provider payment on an owned previous card stays visible without making it a current-chip credit',async()=>{
+  const previous='A1'.repeat(16);
+  await Card.create({cardId:previous,cardType:'customer',ownerId:customer.id,status:'revoked',isCurrent:false});
+  await Tx.create({cardId:previous,txRef:'AB'.repeat(8),type:'credit',source:'vnpay',amount:45000,status:'reconciliation',
+    paymentReceivedAt:new Date(),reconciliationReason:'card-unavailable'});
+  const snapshot=await request('/account/card/snapshot');
+  assert.equal(snapshot.pendingCredit,0);
+  assert.equal(snapshot.pending.reconciliation,1);
+  assert.equal(snapshot.pending.reconciliationAmount,45000);
+  const returned=await request('/account/card?from=topup');
+  assert.match(returned.text,/Đã nhận tiền · Chờ đối soát/);
+});
 
 it('web profile only writes the current owner address with a matching form revision and Origin', async () => {
   const page = await request('/account/profile');
@@ -73,6 +110,20 @@ it('web profile only writes the current owner address with a matching form revis
 });
 it('profile accepts exactly three fields canonical TLV and applies only after bound latest confirm',async()=>{const fields={phone:'0902222222',emergencyName:'Mẹ',emergencyPhone:'0903333333'};const r=await request('/card-api/profile/build',fields);assert.equal(r.status,200,r.text);assert.ok(r.profileHex.includes(Buffer.from('Khách kiểm thử').toString('hex').toUpperCase()));assert.equal((await Customer.findById(customer.id)).phone,'0901111111');const op=await Op.findById(r.opId);assert.equal(op.actorType,'customer');assert.equal(op.actorId,customer.id);await E.signOp({opId:r.opId,challengeHex:'AB'.repeat(16),actorType:'customer',actorId:customer.id});assert.equal((await request('/card-api/op/confirm',{opId:r.opId,response:'',sw:'9000'})).ok,true);assert.equal((await Customer.findById(customer.id)).phone,fields.phone);const a=await request('/card-api/profile/build',fields);await E.signOp({opId:a.opId,challengeHex:'AB'.repeat(16),actorType:'customer',actorId:customer.id});await request('/card-api/profile/build',{...fields,phone:'0904444444'});assert.equal((await request('/card-api/op/confirm',{opId:a.opId,response:'',sw:'9000'})).status,409);});
 it('profile rejects immutable missing extra fields and failed confirm preserves Customer with sanitized audits',async()=>{for(const body of [{phone:'1'},{phone:'1',emergencyName:'Mẹ',emergencyPhone:'2',email:'evil@example.com'},{phone:123,emergencyName:'Mẹ',emergencyPhone:'2'}])assert.equal((await request('/card-api/profile/build',body)).status,400);const r=await request('/card-api/profile/build',{phone:'0902222222',emergencyName:'Mẹ',emergencyPhone:'0903333333'});await E.signOp({opId:r.opId,challengeHex:'AB'.repeat(16),actorType:'customer',actorId:customer.id});assert.equal((await request('/card-api/op/confirm',{opId:r.opId,response:'',sw:'6A80'})).ok,false);assert.equal((await Customer.findById(customer.id)).phone,'0901111111');const logs=await Log.find({action:'customer-profile-build'}).lean();assert.equal(logs.length,4);assert.ok(!JSON.stringify(logs).includes('0902222222'));});
+
+it('v1 customer profile refuses name, DOB and portrait fields without creating a write operation',async()=>{
+  const contact={phone:'0902222222',emergencyName:'Mẹ',emergencyPhone:'0903333333'};
+  for (const fields of [{fullName:'Tên mới'}, {dob:'19930704'}, {photoBase64:'dGVzdA=='}]) {
+    const response=await request('/card-api/profile/build',{...contact,...fields});
+    assert.equal(response.status,400);
+  }
+  assert.equal(await Op.countDocuments({cardId:card.cardId}),0);
+  const stored=await Customer.findById(customer.id).lean();
+  assert.equal(stored.fullName,customer.fullName);
+  assert.equal(+stored.dob,+customer.dob);
+  assert.equal(stored.avatar,customer.avatar);
+  assert.equal((await Card.findById(card.id)).balance,700000);
+});
 it('OTP send is uniform for unknown deleted inactive-card and mail failure and stores only context HMAC',async()=>{const known=await request('/account/card-lock/otp',{email:customer.email},'');for(const email of ['unknown@example.com',customer.email]){mail.sendMail=async()=>{throw new Error('raw-secret');};const r=await request('/account/card-lock/otp',{email},'');assert.equal(r.status,known.status);assert.equal(r.message,known.message);}const row=await Forgot.findOne({purpose:'customer-card-lock'}).lean();assert.ok(row);assert.equal(row.otp,undefined);assert.match(row.otpHash,/^[a-f0-9]{64}$/);assert.equal(row.cardId,card.cardId);assert.ok(row.expireAt-Date.now()<=300000);mail.sendMail=async(email,subject,content)=>{messages.push({email,subject,content});return{sent:true};};});
 it('valid OTP atomically locks once preserves wallet and pending and invalidates session',async()=>{const code=await otp();assert.match(code,/^\d{6}$/);await Tx.create({cardId:card.cardId,txRef:'22'.repeat(8),type:'credit',source:'cash',amount:10000,status:'sent'});const results=await Promise.all([request('/account/card-lock/confirm',{email:customer.email,otp:code},''),request('/account/card-lock/confirm',{email:customer.email,otp:code},'')]);assert.equal(results.filter(r=>r.code==='success').length,1);const locked=await Card.findById(card.id);assert.equal(locked.status,'locked');assert.equal(locked.lockedReason,'customer-reported-lost');assert.equal(locked.balance,700000);assert.equal(await Tx.countDocuments({status:'sent'}),1);assert.equal(await Log.countDocuments({action:'customer-card-lock',result:'success',actorId:customer.id}),1);assert.equal((await request('/account/card')).status,302);await Card.updateOne({_id:card.id},{$set:{status:'active'}});assert.equal((await request('/account/card-lock/confirm',{email:customer.email,otp:code},'')).code,'error');assert.equal((await Card.findById(card.id)).status,'active');});
 it('wrong expired five-attempt and replaced-card OTP cannot lock and reissue retains quotas',async()=>{let code=await otp();for(let i=0;i<5;i++)assert.equal((await request('/account/card-lock/confirm',{email:customer.email,otp:code==='000000'?'000001':'000000'},'')).code,'error');assert.equal((await request('/account/card-lock/confirm',{email:customer.email,otp:code},'')).code,'error');assert.equal((await Card.findById(card.id)).status,'active');await Forgot.deleteMany({});messages=[];code=await otp();await Forgot.updateOne({purpose:'customer-card-lock'},{$set:{expireAt:new Date(0)}});assert.equal((await request('/account/card-lock/confirm',{email:customer.email,otp:code},'')).code,'error');await Forgot.deleteMany({});messages=[];code=await otp();await Card.updateOne({_id:card.id},{$set:{status:'revoked',isCurrent:false}});const next=await Card.create({cardId:'B0'.repeat(16),cardType:'customer',ownerId:customer.id,status:'active',publicKeyModulus:modulus});assert.equal((await request('/account/card-lock/confirm',{email:customer.email,otp:code},'')).code,'error');assert.equal((await Card.findById(next.id)).status,'active');});

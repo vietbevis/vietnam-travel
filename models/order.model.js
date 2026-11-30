@@ -9,7 +9,9 @@ const itemSchema = new mongoose.Schema({
   },
   checkedInAt: Date,
   checkedInBy: String,
-  checkinOpId: String
+  checkinOpId: String,
+  writeOpId: String,
+  deleteOpId: String
 }, { strict: false, _id: false });
 
 const checkoutSchema = new mongoose.Schema({
@@ -42,6 +44,9 @@ const schema = new mongoose.Schema(
     // Snapshot append-only của lần chuyển unpaid -> paid do server xác minh.
     paidAt: Date,
     paidAmount: { type: Number, min: 1, validate: Number.isSafeInteger },
+    // Single-document guest settlement CAS owns this durable outbox snapshot.
+    // Worker clears only after the canonical Event has been durably upserted.
+    adminNotificationEvent: { type: mongoose.Schema.Types.Mixed, default: undefined, select: false },
     status: String,
     stockRestoredAt: {
       type: Date,

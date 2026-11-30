@@ -1,6 +1,6 @@
 # 10. Check-in tour bằng thẻ
 
-Nhân viên mở trang "Check-in tour", chọn tour, quét thẻ khách (khách nhập PIN), kiểm tra ảnh/vé rồi xác nhận. Vé trên chip chuyển sang "Đã dùng" và vé trong đơn chuyển `used`.
+Trang Check-in tour có hai khu vực. **Thực hiện check-in** quản lý chuyến và kết quả quét. **Tra cứu danh sách vé** có bộ lọc và bảng vé. Nhân viên xác nhận các vé đã chọn sau khi khách nhập PIN. Vé đã xác nhận chuyển sang **Đã dùng** trên chip và `used` trong đơn.
 
 ## Mục đích
 
@@ -20,9 +20,9 @@ Nhân viên mở trang "Check-in tour", chọn tour, quét thẻ khách (khách 
 ## Điều kiện trước
 
 - Đã xong [08](08-dat-tour-thanh-toan-vi-the.md) và [09](09-ghi-ve-len-the-dong-bo.md): đơn đã thanh toán, vé của khách A `written` trên chip (slot 1).
-- **Ngày khởi hành**: cửa sổ check-in theo giờ VN là từ 00:00 ngày (khởi hành - 1) đến 23:59:59.999 ngày khởi hành. Trang chỉ liệt kê đơn đã thanh toán, chưa hủy, có `item.departureDate` trong [hôm nay - 3 ngày, hôm nay + 4 ngày] và nằm trong cửa sổ. Ngày khởi hành được **sao chép lúc tạo đơn**, nên hãy vào `/admin/tour/list` -> sửa tour (ô "Ngày khởi hành") về **hôm nay hoặc ngày mai** rồi **mới đặt đơn** ở bài 08 (seed tour: chưa xác minh offset).
+- Cửa sổ check-in theo giờ Việt Nam từ 00:00 ngày trước khởi hành đến hết ngày khởi hành. Trang liệt kê mục vé hợp lệ của đơn đã thanh toán, chưa hủy, với ngày khởi hành hôm nay hoặc ngày mai. Ngày khởi hành lưu vào mục vé lúc đặt đơn. Lượt fixture G4 đã seed tour khởi hành ngày mai.
 - Admin đã đăng nhập (bằng thẻ nhân viên nếu có). Slot cắm: **1** (thẻ khách) tại quầy; Agent chạy.
-- Lệnh đổi slot: `curl -X POST -H 'Origin: http://localhost:3002' -H 'Content-Type: application/json' -d '{"slot":1}' http://127.0.0.1:31999/v1/sim/slot`.
+- Dùng `node scripts/simulator-console.cjs` để chọn slot fixture. [Lượt nghiệm thu nhiều vé](../MANUAL_TEST_GUIDE.md#g41f-02--quét-thẻ-và-chọn-nhiều-vé-theo-chuyến)
 
 ## Sơ đồ luồng hoạt động
 
@@ -37,18 +37,17 @@ sequenceDiagram
   participant DB as MongoDB
   participant A as Card Agent
   participant C as Chip (thẻ khách)
-  N->>B: Chọn tour, bấm "Xem khách đã đặt"
-  B->>S: POST /admin/card/checkin/lookup
-  S->>DB: đơn paid, chưa hủy, departureDate trong cửa sổ
-  S-->>B: danh sách khách (log checkin-lookup)
-  N->>B: Bấm "Quét thẻ"
-  B->>A: openSession (sync) - "Đang đọc thẻ, giữ nguyên thẻ trong đầu đọc…"
+  N->>B: Chọn chuyến và bấm Quét thẻ
+  B->>A: Chọn applet và đọc mã thẻ
   K->>B: Modal "Khách nhập PIN thẻ để check-in"
-  B->>A: VERIFY_PIN, READ_DATA (hồ sơ, ảnh), READ_TICKETS
+  B->>A: Đối chiếu mã thẻ, VERIFY_PIN và đồng bộ
+  B->>A: READ_DATA và READ_TICKETS
   A->>C: APDU
   C-->>B: ảnh, hồ sơ, vé (status 1 = chưa dùng)
-  B-->>N: "Kiểm tra ảnh và thông tin rồi xác nhận check-in."
-  N->>B: Bấm "Xác nhận check-in"
+  B->>S: POST /admin/card/checkin/lookup (thẻ, tour, ngày)
+  S->>DB: Tìm các mục vé theo chủ thẻ và chuyến
+  S-->>B: Các mục vé để đối chiếu với chip
+  N->>B: Chọn các vé hợp lệ và xác nhận số khách
   B->>S: POST /admin/card/checkin/use (cardId, orderId, tour, ...)
   alt không hợp lệ
     S-->>B: lỗi (ngoài cửa sổ, đã dùng, chưa ghi, ...)
@@ -58,7 +57,7 @@ sequenceDiagram
   C-->>B: 9000
   B->>S: POST /admin/card/op/confirm
   S->>DB: ticketStatus written -> used, checkedInAt, checkedInBy
-  B-->>N: "Đã check-in thành công." (tải lại sau 1,2 giây)
+  B-->>N: Hiện số vé đã xác nhận, cập nhật bảng và thống kê
 ```
 
 ### Sơ đồ quyết định (giao diện)
@@ -67,10 +66,8 @@ sequenceDiagram
 flowchart TD
   A["/admin/card/checkin"] --> B{"Có tour trong cửa sổ?"}
   B -- "Không" --> B1["Hiện không có tour nào trong cửa sổ check-in."]
-  B -- "Có" --> C["Chọn tour, bấm Xem khách đã đặt"]
-  C --> D{"Có khách đã thanh toán?"}
-  D -- "Không" --> D1["Chưa có khách đã thanh toán cho tour này."]
-  D -- "Có" --> E["Cắm thẻ khách, bấm Quét thẻ"]
+  B -- "Có" --> C["Chọn tour và ngày ở Thực hiện check-in"]
+  C --> E["Cắm thẻ khách, bấm Quét thẻ"]
   E --> F{"Đã chọn tour?"}
   F -- "Chưa" --> F1["Hãy chọn tour cần check-in."]
   F -- "Rồi" --> G{"Thẻ khách active?"}
@@ -85,26 +82,26 @@ flowchart TD
   K --> L["Bấm Xác nhận check-in"]
   L --> M{"Server và chip OK?"}
   M -- "Không" --> M1["Thông báo lỗi (xem bảng)"]
-  M -- "Có" --> N["Đã check-in thành công. Trang tải lại"]
+  M -- "Có" --> N["Hiện số vé đã check-in, cập nhật bảng và thống kê"]
 ```
 
 ## Các bước test (happy path)
 
 1. Cắm slot 1 (thẻ khách A đã có vé `written`).
 2. Admin mở sidebar **"Quản lý thẻ"** -> **"Check-in tour"** (`/admin/card/checkin`).
-3. Chọn tour (danh sách chỉ gồm tour trong cửa sổ check-in). Bấm **"Xem khách đã đặt"**: bảng liệt kê khách đã thanh toán của tour (log `checkin-lookup`).
+3. Trong **Thực hiện check-in**, chọn chuyến theo tour và ngày. Trong **Tra cứu danh sách vé**, có thể tìm riêng theo mã đơn, tên hoặc SĐT và bấm Enter.
 4. Bấm **"Quét thẻ"**. Trạng thái: "Đang đọc thẻ, giữ nguyên thẻ trong đầu đọc…". Modal **"Khách nhập PIN thẻ để check-in"**: khách nhập PIN (nhãn "Mã PIN (6 chữ số)", nút "Xác nhận").
-5. Hiện ảnh, họ tên và vé của tour: "Kiểm tra ảnh và thông tin rồi xác nhận check-in."
-6. Bấm **"Xác nhận check-in"**. Thông báo "Đã check-in thành công." rồi trang tải lại sau khoảng 1,2 giây (log `checkin-use`).
+5. Đối chiếu ảnh, họ tên và vé của chuyến. Tích từng vé khách cần dùng hoặc **Chọn tất cả vé hợp lệ**. Đối chiếu số vé và số hành khách.
+6. Bấm **Xác nhận check-in** và kiểm số lượng trong SweetAlert2. Khi xác nhận thành công, bảng và thống kê cập nhật theo bộ lọc hiện tại. Nhật ký có `checkin-use` theo mục vé.
 7. Kiểm tra: ở `/admin/order/edit/<id>` hoặc chi tiết thẻ mục "Các vé của chủ thẻ": vé `used`, có `checkedInAt`/`checkedInBy`.
 8. Quét lại cùng thẻ + tour: "Vé đã sử dụng." (chip: `6985` "Sai trạng thái, chưa đổi PIN hoặc vé đã dùng").
 9. Khách vào "Thẻ của tôi" -> "Đọc thẻ": vé hiện "Đã dùng".
-10. Thử đổi "Ngày khởi hành" của tour sang quá khứ xa hoặc tương lai xa (sau khi đã có đơn cũ) và quét: ngoài cửa sổ (xem hàng 3 của bảng lỗi).
+10. Khi kiểm ngày ngoài cửa sổ, dùng đơn thử có ngày khởi hành ngoài cửa sổ đã lưu trong mục vé. Đổi ngày trên tour ảnh hưởng các đơn mới.
 
 ## Kết quả mong đợi
 
 **Trên giao diện**
-- "Đã check-in thành công."; trang tải lại; khách có thể thấy thống kê ở [19](19-thong-ke-dashboard.md).
+- Hiện số vé đã check-in, bảng và thống kê theo bộ lọc được cập nhật. Dashboard có số liệu tổng hợp theo [19](19-thong-ke-dashboard.md).
 
 **Trên chip**
 - Vé chuyển USED (status 2) và hiện "Đã dùng" ở "Đọc thẻ"; bộ đếm/nhật ký không đổi số dư.
@@ -120,9 +117,9 @@ flowchart TD
 | # | Tình huống | Cách tái hiện | Kết quả / thông báo mong đợi |
 |---|---|---|---|
 | 1 | Không có tour trong cửa sổ | Không có đơn nào thuộc cửa sổ | "Hiện không có tour nào trong cửa sổ check-in." |
-| 2 | Chưa có khách đã thanh toán | Tour chưa có đơn paid | "Chưa có khách đã thanh toán cho tour này." |
+| 2 | Kết quả tra cứu rỗng | Lọc mã đơn không có vé phù hợp | "Không có mục vé phù hợp bộ lọc." |
 | 3 | Ngoài cửa sổ ngày | Gọi check-in khi ngày khởi hành đã qua/chưa tới | "Chưa tới hoặc đã qua ngày check-in" |
-| 4 | Chưa chọn tour | Bấm "Quét thẻ" khi chưa chọn | "Hãy chọn tour cần check-in." |
+| 4 | Chưa chọn chuyến | Mở trang mà chưa chọn tour/ngày | Nút Quét thẻ đang tắt, khu vực quét vẫn hiện hướng dẫn. |
 | 5 | Không có thẻ khách hoạt động | Cắm thẻ nhân viên/khóa/thu hồi/trắng | "Hãy cắm thẻ khách hàng đang hoạt động." (client); server: "Thẻ không hoạt động hoặc không phải thẻ khách hàng." |
 | 6 | Dữ liệu sai | Gửi API với dữ liệu hỏng | "Dữ liệu check-in không hợp lệ." |
 | 7 | Vé đã dùng | Check-in lần hai | "Vé đã sử dụng." (client) / "Vé đã sử dụng" (server) |

@@ -29,7 +29,7 @@ const tabConfig = {
 const money = value => Number.isSafeInteger(value) && value >= 0;
 const label = (choices, value) => choices.find(choice => choice.value === value)?.label || 'Chưa xác định';
 const historyOrderFields = 'orderCode total paymentMethod paymentStatus status createdAt deleted adminVisibleAfterRestore';
-const baseProjection = { fullName: 1, email: 1, phone: 1, avatar: 1 };
+const baseProjection = { fullName: 1, email: 1, phone: 1, avatar: 1, webAvatar: 1 };
 
 function customerSearch(value) {
   const literal = new RegExp(escapeRegex(value), 'i');
@@ -214,7 +214,7 @@ module.exports.detail = async (req, res) => {
   if (!objectId(id) || typeof tab !== 'string' || !Object.hasOwn(tabConfig, tab)) return notFound(req, res);
   if (!tabConfig[tab].allowed(req.permissions)) return requirePermission([])(req, res);
   const customer = await Customer.findOne({ _id: id, ...activeCustomers })
-    .select('fullName email phone avatar createdAt status totalSpent').lean();
+    .select('fullName email phone avatar webAvatar createdAt status totalSpent').lean();
   if (!customer) return notFound(req, res);
   const owner = String(customer._id);
   const canReadCard = req.permissions.includes('card-view');

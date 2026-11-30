@@ -1,6 +1,6 @@
 # 21. Sửa hồ sơ và ảnh trên thẻ
 
-Hồ sơ (vùng dữ liệu target 1) và ảnh JPEG (target 2) nằm trên chip. Admin có `card-edit` sửa cho khách tại quầy (khách nhập PIN); khách cũng tự sửa **chỉ** số điện thoại và liên hệ khẩn cấp. Mỗi lần ghi dùng lệnh ký của server (`commit-write`) và chỉ cập nhật DB sau khi chip xác nhận.
+Hồ sơ (target 1) và ảnh JPEG (target 2) nằm trên chip. Admin có `card-edit` sửa cho khách tại quầy, với PIN do khách nhập. Khách vẫn cập nhật giới tính và liên hệ theo luồng hiện tại. Tự cập nhật họ tên, ngày sinh và ảnh chân dung chip đã **REMOVED_BY_OWNER ngày30/11/2026**: Client chỉ đọc và liên hệ Admin khi cần cập nhật. Không coi đây là BLOCKED hoặc backlog phiên bản mới. Applet vẫn xác minh lệnh `commit-write` do server ký và giữ guard/PIN hiện hành. [Quyết định và phân tích lịch sử](../G4_1_FIX_REPORT.md#hợp-đồng-ghi-định-danh)
 
 ## Mục đích
 
@@ -12,7 +12,7 @@ Kiểm tra ghi hồ sơ/ảnh lên chip đúng, DB (`customers`) chỉ cập nh�
 |---|---|---|
 | Admin | Form **"Sửa hồ sơ / ảnh trên thẻ"** ở chi tiết thẻ (chỉ thẻ khách `active`) | `card-edit` ("Sửa thẻ"); không cần step-up (chưa thấy `requireStepUp` trong `profileBuildPost`) |
 | Khách tại quầy | Nhập PIN của đúng thẻ | PIN thẻ |
-| Khách tự sửa | `/account/card` (chỉ `phone`, `emergencyName`, `emergencyPhone`) | Phiên khách; PIN, hộp "Nhập PIN để sửa hồ sơ" |
+| Khách tự sửa | `/account/profile`, mục **Thông tin liên hệ trên chip** | Phiên khách và PIN đúng thẻ |
 
 ## Điều kiện trước
 
@@ -82,7 +82,7 @@ flowchart TD
 
 ### B. Khách tự sửa (phone, liên hệ khẩn cấp)
 
-7. Khách đăng nhập (slot 1), `/account/card`, sửa chỉ số điện thoại/liên hệ khẩn cấp; hộp PIN "Nhập PIN để sửa hồ sơ"; thành công ghi target 1. Lỗi ghi: "Chưa xác nhận ghi thẻ. Hồ sơ trên hệ thống chưa được cập nhật."
+7. Khách đăng nhập slot 1 và mở `/account/profile`. Sửa giới tính hoặc liên hệ ở **Thông tin liên hệ trên chip**. Nhập PIN khi bấm **Ghi thông tin lên thẻ**. Thành công ghi target 1. Nếu kết quả chưa xác định, kiểm lại hồ sơ trước khi thử lại.
 
 ### C. Kiểm tra
 
@@ -122,7 +122,7 @@ flowchart TD
 - [ ] Cắm sai thẻ bị chặn trước khi hỏi PIN.
 - [ ] Ảnh/hồ sơ vượt giới hạn: đúng thông báo, DB không đổi.
 - [ ] Chỉ một phần thành công: thông báo từng phần, nút tải lại.
-- [ ] Khách tự sửa chỉ được phone và liên hệ khẩn cấp.
+- [ ] Khách tự sửa được giới tính, số điện thoại và liên hệ khẩn cấp theo luồng v1. Mục họ tên, ngày sinh và ảnh chip hướng dẫn cập nhật qua nhân viên.
 
 ## Liên quan
 

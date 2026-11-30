@@ -13,6 +13,11 @@ const {tierOf}=require('../../helpers/tier.helper');
 const Joi=require('joi');
 const {imageMatchesType,storeFormImage,discardNewFormImages,writeWithFormImages}=require('../../middlewares/admin/image-upload.middleware');
 const {contactRevision}=require('../../helpers/customer-profile.helper');
+const customerEmail=require('../../helpers/customer-email.helper');
+const customerAuth=require('../../middlewares/client/customer-auth.middleware');
+const {MAX_BALANCE}=require('../../helpers/wallet-rule.helper');
+const {cardTxSource,walletEntry}=require('../../helpers/card-presentation.helper');
+const {paginate,paginationLinks}=require('../../helpers/admin-pagination.helper');
 const PURPOSE='customer-card-lock';
 const WINDOW=15*60*1000,RETENTION=24*60*60*1000;
 const generic='Nếu email hợp lệ, mã OTP đã được gửi';
@@ -38,10 +43,8 @@ async function limits(email,ip,kind,session,now){
   if(!ipAllowed)return false;
   return bucket(digest('limit',kind,'email',email),kind==='send'?5:20,session,now);
 }
-function normalized(value){return value.trim().toLowerCase();}
 async function uniqueCustomer(email,session){
-  const escaped=email.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  const rows=await Customer.find({email:{$regex:'^'+escaped+'$',$options:'i'},status:'active',deleted:false}).limit(2).session(session).lean();
+  const rows=await Customer.find({email:customerEmail.match(email),status:'active',deleted:false}).limit(2).session(session).lean();
   return rows.length===1?rows[0]:null;
 }
 function input(req,schema){
@@ -88,31 +91,72 @@ async function customerTickets(customerId){
   }
   return rows;
 }
+const walletSources=['cash','vnpay','zalopay','order','refund','transfer'];
+const roomFor=card=>Number.isSafeInteger(card.balance)?Math.max(0,MAX_BALANCE-card.balance):0;
+const walletProjection='cardId txRef type source amount status signedOpId failReason paymentReceivedAt createdAt';
+function previousProviderPayments(card, ownedCards){
+  return {cardId:{$in:ownedCards.filter(id=>id!==card.cardId)},type:'credit',source:{$in:['vnpay','zalopay']},
+    status:'reconciliation',paymentReceivedAt:{$type:'date'}};
+}
+async function obligations(card,ownedCards){
+  const credit={$and:[{$eq:['$cardId',card.cardId]},{$eq:['$type','credit']},{$in:['$status',['pending-card','sent']]}]};
+  const signed={$ne:[{$type:'$signedOpId'},'missing']};
+  const held={$and:[credit,{$eq:['$status','pending-card']},{$not:[signed]},{$gt:['$amount',roomFor(card)]}]};
+  const reconciliation={$or:[{$eq:['$status','reconciliation']},{$and:[{$ne:['$status','done']},{$or:[{$eq:['$status','sent']},signed]}]}]};
+  const sum=(when,value)=>({$sum:{$cond:[when,value,0]}});
+  const [row]=await Tx.aggregate([
+    {$match:{$or:[{cardId:card.cardId,status:{$ne:'done'}},previousProviderPayments(card,ownedCards)]}},
+    {$group:{_id:null,
+      credit:sum({$and:[credit,{$not:[{$in:['$source',['refund','transfer']]}]}]},'$amount'),
+      refund:sum({$and:[credit,{$eq:['$source','refund']}]},'$amount'),
+      transfer:sum({$and:[credit,{$eq:['$source','transfer']}]},'$amount'),
+      held:sum(held,'$amount'),
+      reconciliation:sum(reconciliation,1),
+      reconciliationAmount:sum(reconciliation,'$amount')
+    }},
+    {$project:{_id:0}}
+  ]);
+  return row||{credit:0,refund:0,transfer:0,held:0,reconciliation:0,reconciliationAmount:0};
+}
 async function snapshot(req){
   const customerId=String(req.customer._id);
   const card=await Card.findOne({cardId:req.card.cardId,ownerId:customerId,cardType:'customer',status:'active',isCurrent:true}).lean();
   if(!card)return null;
-  const [transactions,tickets]=await Promise.all([Tx.find({cardId:card.cardId}).sort({createdAt:-1,_id:-1}).lean(),customerTickets(customerId)]);
-  const pending={credit:0,refund:0,transfer:0,reconciliation:0,writeTickets:0,deleteTickets:0};
-  for(const tx of transactions){
-    if(tx.type==='credit'&&['pending-card','sent'].includes(tx.status)){
-      const type=['refund','transfer'].includes(tx.source)?tx.source:'credit';
-      pending[type]+=tx.amount;
-    }
-    if(tx.status==='reconciliation'||tx.status!=='done'&&(tx.status==='sent'||tx.signedOpId||tx.capHeldAt))pending.reconciliation++;
-  }
+  const ownedCards=await Card.distinct('cardId',{ownerId:customerId,cardType:'customer'});
+  const [wallet,tickets]=await Promise.all([obligations(card,ownedCards), customerTickets(customerId)]);
+  const pending={...wallet,writeTickets:0,deleteTickets:0};
   for(const ticket of tickets){
     if(ticket.status==='pending')pending.writeTickets++;
     if(ticket.status==='pending-delete')pending.deleteTickets++;
   }
-  return{card,transactions,tickets,pending,pendingCredit:pending.credit+pending.refund+pending.transfer};
+  return{card,ownedCards,tickets,pending,pendingCredit:pending.credit+pending.refund+pending.transfer};
+}
+async function walletHistory(req,card,ownedCards){
+  const source=walletSources.includes(req.query.walletSource)?req.query.walletSource:'';
+  const where={cardId:{$in:ownedCards},...(source?{source}:{})};
+  const pagination=paginate({page:req.query.walletPage,pageSize:'5'},await Tx.countDocuments(where));
+  const rows=await Tx.find(where).select(walletProjection).sort({createdAt:-1,_id:-1}).skip(pagination.skip).limit(pagination.limit).lean();
+  const query=new URLSearchParams();
+  if(viaTopup(req))query.set('from','topup');
+  if(source)query.set('walletSource',source);
+  return {transactions:rows.map(tx=>walletEntry(tx,{cardId:card.cardId,room:roomFor(card)})),
+    source,sources:walletSources.map(value=>({value,label:cardTxSource(value)})),
+    pagination:paginationLinks(pagination,query,{pageKey:'walletPage',anchor:'wallet-history'})};
 }
 module.exports.card=async(req,res,next)=>{
   try{
     const state=await snapshot(req);
     if(!state)return res.redirect(viaTopup(req)?'/account/login?from=topup':'/account/login');
-    const latestTopup=viaTopup(req)?state.transactions.find(tx=>tx.type==='credit'&&['zalopay','vnpay'].includes(tx.source)):null;
-    res.render('client/pages/account-card',{pageTitle:'Thẻ của tôi',...state,fromTopup:viaTopup(req),latestTopup,tier:tierOf(req.customer.totalSpent||0),accountCustomer:req.customer});
+    const [wallet,topup]=await Promise.all([
+      walletHistory(req,state.card,state.ownedCards),
+      viaTopup(req)?Tx.findOne({$or:[
+        {cardId:state.card.cardId,type:'credit',source:{$in:['zalopay','vnpay']}},
+        previousProviderPayments(state.card,state.ownedCards)
+      ]})
+        .select(walletProjection).sort({createdAt:-1,_id:-1}).lean():null
+    ]);
+    const latestTopup=topup&&walletEntry(topup,{cardId:state.card.cardId,room:roomFor(state.card)});
+    res.render('client/pages/account-card',{pageTitle:'Thẻ của tôi',...state,wallet,fromTopup:viaTopup(req),latestTopup,tier:tierOf(req.customer.totalSpent||0),accountCustomer:req.customer});
   }catch(error){next(error);}
 };
 module.exports.snapshot=async(req,res,next)=>{
@@ -163,7 +207,8 @@ module.exports.profileWebPatch=async(req,res)=>{
     );
     if (!card) return false;
     const result=await Customer.updateOne(
-      {_id:ownerId,status:'active',deleted:false,address:req.customer.address || {$in:['',null]},
+      {_id:ownerId,status:'active',deleted:false,authEpoch:customerAuth.epochFilter(req.customerSession.epoch),
+        address:req.customer.address || {$in:['',null]},
         webAvatar:req.customer.webAvatar || {$in:['',null]}},
       {$set:update},{session,runValidators:true}
     );
@@ -184,7 +229,7 @@ module.exports.sendOtp=async(req,res)=>{
   let notification;
   try{
     if(body){
-      const email=normalized(body.email),key=digest('otp',email);
+      const email=customerEmail.normalize(body.email),key=digest('otp',email);
       // Cùng quy trình cấp quota, tìm owner/card và HMAC cho cả địa chỉ không tồn tại.
       const code=String(crypto.randomInt(0,1000000)).padStart(6,'0'),salt=crypto.randomBytes(16).toString('hex');
       await transaction(async session=>{
@@ -193,11 +238,12 @@ module.exports.sendOtp=async(req,res)=>{
         const allowed=await limits(email,req.ip,'send',session,now);
         const customer=await uniqueCustomer(email,session);
         const card=await Card.findOne({ownerId:customer?String(customer._id):'000000000000000000000000',cardType:'customer',status:'active',isCurrent:true}).session(session).lean();
-        const hash=digest('code',email,card?.cardId||'',salt,code);
+        const authEpoch=customer?customerAuth.epochOf(customer):0;
+        const hash=digest('code',email,card?.cardId||'',salt,code,authEpoch);
         const previous=await Forgot.findOne({key}).session(session).lean();
         const cooldown=previous?.nextSendAt>now;
         if(allowed&&!cooldown){
-          const update={purpose:PURPOSE,email,cardId:card?.cardId||'',customerId:customer?String(customer._id):'',otpHash:hash,salt,attempts:0,expireAt:new Date(+now+300000),nextSendAt:new Date(+now+60000),emailStatus:card?'pending':'not-applicable'};
+          const update={purpose:PURPOSE,email,cardId:card?.cardId||'',customerId:customer?String(customer._id):'',authEpoch,otpHash:hash,salt,attempts:0,expireAt:new Date(+now+300000),nextSendAt:new Date(+now+60000),emailStatus:card?'pending':'not-applicable'};
           await Forgot.updateOne({key},{$set:update,$unset:{consumedAt:1,otp:1}},{upsert:true,session});
           if(card)notification={email,code,key,hash,cardId:card.cardId,customerId:String(customer._id)};
         }
@@ -221,7 +267,7 @@ module.exports.confirmLock=async(req,res)=>{
   res.set('Cache-Control','no-store');
   const body=input(req,V.otp);
   if(!body){await log.write({action:'customer-card-lock',actorType:'customer',result:'fail',detail:{errorCode:'INVALID_INPUT'},req});return failure(res);}
-  const email=normalized(body.email);
+  const email=customerEmail.normalize(body.email);
   let locked;
   try{
     const ok=await transaction(async session=>{
@@ -229,18 +275,19 @@ module.exports.confirmLock=async(req,res)=>{
       const now=new Date();
       const allowed=await limits(email,req.ip,'verify',session,now);
       const row=await Forgot.findOne({key:digest('otp',email),purpose:PURPOSE,email}).session(session).lean();
-      const expected=digest('code',email,row?.cardId||'',row?.salt||'',body.otp);
+      const expected=digest('code',email,row?.cardId||'',row?.salt||'',body.otp,...(row?.authEpoch===undefined?[]:[row.authEpoch]));
       const validHash=typeof row?.otpHash==='string'&&/^[a-f0-9]{64}$/.test(row.otpHash)&&crypto.timingSafeEqual(Buffer.from(expected,'hex'),Buffer.from(row.otpHash,'hex'));
       const eligible=allowed&&row&&!row.consumedAt&&row.expireAt>now&&row.attempts<5;
       if(eligible)await Forgot.updateOne({_id:row._id,attempts:row.attempts,consumedAt:{$exists:false}},{$inc:{attempts:1}},{session});
       const customer=eligible&&validHash?await uniqueCustomer(email,session):null;
-      if(customer&&String(customer._id)===row.customerId){
+      if(customer&&String(customer._id)===row.customerId&&customerAuth.epochOf(customer)===(row.authEpoch??0)){
         const card=await Card.findOneAndUpdate({cardId:row.cardId,ownerId:String(customer._id),cardType:'customer',status:'active',isCurrent:true},{$set:{status:'locked',lockedReason:'customer-reported-lost'},$inc:{__v:1}},{new:true,session});
         if(card){
           const consumeNow=new Date();
           const consumed=await Forgot.updateOne({_id:row._id,consumedAt:{$exists:false},expireAt:{$gt:consumeNow}},{$set:{consumedAt:consumeNow,expireAt:new Date(+consumeNow+RETENTION)},$unset:{otpHash:1,salt:1}},{session});
           if(consumed.modifiedCount!==1)throw new Error('CONSUME_CONFLICT');
           await log.write({action:'customer-card-lock',cardId:card.cardId,actorType:'customer',actorId:String(customer._id),result:'success',detail:{reason:'customer-reported-lost'},req},{session});
+          await require('../../helpers/admin-business-notification.helper').card('card-lost',card.cardId,String(row._id),session);
           locked={email,cardId:card.cardId,customerId:String(customer._id)};return true;
         }
       }
@@ -251,6 +298,6 @@ module.exports.confirmLock=async(req,res)=>{
   }catch{await log.write({action:'customer-card-lock',actorType:'customer',result:'fail',detail:{errorCode:'UNAVAILABLE'},req});return failure(res);}
   const job=locked;
   send(job.email,'Thông báo khóa thẻ thành viên','Thẻ thành viên đã được khóa theo yêu cầu báo mất. Vui lòng liên hệ nhân viên để được hỗ trợ.',status=>log.write({action:'customer-card-lock-notice',cardId:job.cardId,actorType:'customer',actorId:job.customerId,result:status==='sent'?'success':'fail',detail:{status}}));
-  require('../../middlewares/client/customer-auth.middleware').clear(res);
+  customerAuth.clear(res);
   res.json({code:'success',message:'Đã khóa thẻ. Vui lòng liên hệ nhân viên để được hỗ trợ.'});
 };

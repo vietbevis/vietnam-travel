@@ -1,17 +1,27 @@
+- var settingWebsiteInfo = (typeof settingWebsiteInfo !== 'undefined' && settingWebsiteInfo) || {}
 html
   head
     meta(charset="UTF-8")
     meta(name="viewport", content="width=device-width, initial-scale=1.0")
-    title #{pageTitle}
+    title= [pageTitle, settingWebsiteInfo.websiteName].filter(Boolean).join(' | ')
+    if settingWebsiteInfo.favicon
+      link(rel="icon" href=settingWebsiteInfo.favicon)
     link(rel="stylesheet", href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css")
     link(rel="stylesheet", href="/admin/assets/css/style.css")
     link(rel="stylesheet", href="/admin/assets/css/card-admin.css")
     link(rel="stylesheet", href="/admin/assets/css/form.css")
+    link(rel="stylesheet", href="/admin/assets/css/website-brand.css")
     link(rel="stylesheet", href="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.25/dist/sweetalert2.min.css")
     script.
       const pathAdmin = "#{pathAdmin}";
   body
     .page-account
+      .account-website-brand
+        a(href="/")
+          if settingWebsiteInfo.logo
+            img(src=settingWebsiteInfo.logo alt=settingWebsiteInfo.websiteName || 'Trang chủ')
+          else
+            span= settingWebsiteInfo.websiteName || 'Trang chủ'
       block main
 
     include ../partials/card-pin-modal.pug

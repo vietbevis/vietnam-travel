@@ -7,7 +7,7 @@ block main
     form#profile-edit-form(method="post")
       .inner-group
         label(class="inner-label" for="fullName") Họ tên
-        input(type="text" id="fullName" name="fullName" value=account.fullName required minlength="5" maxlength="50")
+        input(type="text" id="fullName" name="fullName" value=account.fullName required minlength="1" maxlength="100")
       .inner-group
         label(class="inner-label" for="email") Email
         input(type="email" id="email" name="email" value=account.email readonly)
@@ -20,6 +20,25 @@ block main
       .inner-group
         label(class="inner-label" for="role") Nhóm quyền
         input(type="text" id="role" value=account.roleName readonly)
+      .inner-group
+        label.inner-label(for="account-status") Trạng thái tài khoản
+        input(type="text" id="account-status" value=({initial:'Khởi tạo',active:'Hoạt động',inactive:'Tạm dừng'}[account.status] || 'Chưa có dữ liệu') readonly)
+      .inner-group
+        label.inner-label(for="card-required") Đăng nhập bằng thẻ
+        input(type="text" id="card-required" value=(account.cardRequired ? 'Bắt buộc' : 'Chưa bắt buộc') readonly)
+      .inner-group.inner-two-col
+        span.inner-label Thẻ nhân viên (chỉ đọc)
+        if typeof staffCard !== 'undefined' && staffCard
+          - const cardLabels = {issuing:'Đang phát hành',active:'Đang hoạt động',locked:'Đang khóa',revoked:'Đã thu hồi',failed:'Phát hành thất bại'}
+          div
+            p Mã thẻ: #{staffCard.cardId}
+            p Trạng thái: #{cardLabels[staffCard.status] || staffCard.status}
+            p= staffCard.isCurrent ? 'Thẻ hiện hành' : 'Thẻ cũ'
+            p Ngày phát hành: #{staffCard.issuedAt ? new Date(staffCard.issuedAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'}) : 'Chưa phát hành hoàn tất'}
+            if permissions.includes('card-view')
+              a(href=`/${pathAdmin}/card/detail/${staffCard.cardId}`) Xem chi tiết thẻ
+        else
+          p Chưa từng phát hành thẻ nhân viên.
       .inner-group.inner-two-col
         label(class="inner-label" for="avatar") Ảnh đại diện
         div(class="inner-upload-image" image-default=(account.avatar || ""))

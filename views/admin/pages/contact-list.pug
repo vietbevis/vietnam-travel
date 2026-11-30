@@ -1,22 +1,50 @@
 extends ../layouts/default.pug
 
 include ../mixins/list-pagination.pug
+include ../mixins/admin-list.pug
 
 block main
+  - const canDelete = permissions.includes('contact-delete')
+  - const listUrl = `/${pathAdmin}/contact/list`
   h1.box-title Thông tin liên hệ
+  form(method="get" action=listUrl data-admin-list data-resource="contact")
+    .section-4
+      .inner-wrap
+        .inner-item.inner-label
+          i.fa-solid.fa-filter(aria-hidden="true")
+          |  Bộ lọc
+        +listDates('đăng ký', filters)
+        +listReset(listUrl)
+    .section-5
+      .inner-wrap
+        if canDelete
+          +listBulk(`/${pathAdmin}/contact/change-multi`, [{value:'delete',label:'Xóa'}], contactList.length)
+        +listSearch('keyword', 'Tìm kiếm email', filters.keyword, pagination.limit)
   .section-6
     .table-2(tabindex="0" aria-label="Danh sách đăng ký nhận tin")
       table
         thead
           tr
+            if canDelete
+              th.inner-center
+                +listCheckAll('Chọn tất cả liên hệ đang hiển thị', contactList.length)
             th Email
             th Ngày đăng ký
+            if canDelete
+              th Hành động
         tbody
           each item in contactList
             tr
+              if canDelete
+                td.inner-center
+                  +listCheck(item.id, item.email)
               td= item.email
               td= item.createdAtFormat
+              if canDelete
+                td
+                  .inner-buttons
+                    +listAction(`/${pathAdmin}/contact/delete/${item.id}`, 'delete', `Xóa ${item.email}`, 'fa-regular fa-trash-can', 'inner-delete')
           else
             tr
-              td(colspan="2") Chưa có lượt đăng ký nhận tin.
+              td(colspan=canDelete ? 4 : 2 role="status")= listError || 'Không tìm thấy liên hệ phù hợp.'
   +listPagination(pagination, contactList.length, 'Trang liên hệ')

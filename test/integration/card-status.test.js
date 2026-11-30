@@ -72,6 +72,25 @@ it('unresolved received gateway money blocks revoke without refunding or droppin
   assert.equal((await Tx.findById(tx.id)).status,'reconciliation');
   assert.equal(await Tx.countDocuments({source:'refund'}),0);
 });
+it('revoke with a cash refund is blocked while a check-in awaits reconciliation after its operation expires', async () => {
+  const target = await card({ balance: 45000 });
+  const checkinOpId = new Op().id;
+  const booking = await Order.create({
+    customerId: owner.id, orderCode: 'OD1234567890', paymentStatus: 'paid', status: 'done',
+    items: [{ ticketStatus: 'written', checkinOpId }]
+  });
+  const response = await post({ cardId: target.cardId, action: 'revoke', reason: 'Mất thẻ', refunded: true });
+
+  assert.equal(response.http, 409);
+  assert.equal(response.errorCode, 'RECONCILIATION_REQUIRED');
+  const stored = await Card.findById(target.id).lean();
+  assert.equal(stored.status, 'active');
+  assert.equal(stored.isCurrent, true);
+  assert.equal(stored.balance, 45000);
+  assert.equal(await Tx.countDocuments({ cardId: target.cardId, source: 'refund' }), 0);
+  assert.equal(await Log.countDocuments({ cardId: target.cardId, action: 'revoke', result: 'success' }), 0);
+  assert.equal((await Order.findById(booking.id)).items[0].checkinOpId, checkinOpId);
+});
 it('anonymous prepared state sync cannot veto privileged revoke or later unlock the revoked card',async()=>{
   const c=await card({balance:45000});
   async function anonymous(endpoint,body){const response=await fetch(base+'/card-api/'+endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});return {http:response.status,...await response.json()};}
@@ -125,13 +144,34 @@ it('card pages paginate 20 and escape literal owner/card search with status and 
   const c=await card({status:'locked'});await Card.insertMany(Array.from({length:21},()=>({cardId:crypto.randomBytes(16).toString('hex'),ownerId:crypto.randomBytes(12).toString('hex'),cardType:'customer',status:'active'})));
   const result=await get('list');assert.equal(result.status,200);assert.equal((result.html.match(/data-card-row/g)||[]).length,20);const page2=await get('list?page=2');assert.equal((page2.html.match(/data-card-row/g)||[]).length,3);
   for(const keyword of ['[An].*',c.cardId]){const r=await get('list?status=locked&cardType=customer&keyword='+encodeURIComponent(keyword));assert.equal(r.status,200);assert.ok(r.html.includes(c.cardId));assert.equal((r.html.match(/data-card-row/g)||[]).length,1);}
-  assert.equal((await get('list?page=-1')).status,400);assert.equal((await get('list?status=unknown')).status,400);
+  const first=await get('list?page=-1');
+  assert.equal(first.status,200);assert.match(first.html,/Trang 1\/2/);
+  assert.equal((await get('list?status=unknown')).status,400);
+});
+it('card inventory clamps a requested page, preserves the list return and labels unobserved PIN status',async()=>{
+  const c=await card({status:'locked'});
+  await Card.insertMany(Array.from({length:205},()=>({cardId:crypto.randomBytes(16).toString('hex'),ownerId:crypto.randomBytes(12).toString('hex'),cardType:'customer',status:'locked'})));
+  const list=await get('list?status=locked&pageSize=5&page=900');
+  assert.equal(list.status,200);
+  assert.equal((list.html.match(/data-card-row/g)||[]).length,1);
+  assert.match(list.html,/Trang 42\/42/);
+  const match=await get('list?status=locked&keyword='+c.cardId+'&pageSize=5&page=900');
+  const detail=match.html.match(/href="\/admin\/card\/(detail\/[^"]+)"/)?.[1]?.replace(/&amp;/g,'&');
+  assert.ok(detail);
+  const selected=await get(detail);
+  assert.match(selected.html,/PIN chip|Trạng thái PIN/);
+  assert.match(selected.html,/Chưa xác định/);
+  assert.match(selected.html,/href="\/admin\/card\/list\?[^"]*keyword=/);
+  assert.doesNotMatch(selected.html,/href="https:\/\/foreign\.invalid/);
 });
 it('detail shows owner server funds pending credits ticket items recent transactions and latest 50 logs only',async()=>{
   const c=await card({balance:25000});await Tx.create({cardId:c.cardId,txRef:'AA'.repeat(8),type:'credit',source:'cash',amount:17000,status:'pending-card'});
   await Order.create({customerId:owner.id,orderCode:'TOUR-OWNER',items:[{ticketStatus:'written',title:'Vé Hạ Long'}]});
   await Log.insertMany(Array.from({length:51},(_,i)=>({cardId:c.cardId,action:i===0?'HIDDEN-OLDEST':'audit-'+i,actorType:'admin',actorId:admin.id,result:'success',createdAt:new Date(1000+i)})));
   const r=await get('detail/'+c.cardId);assert.equal(r.status,200);for(const value of ['Nguyễn [An].*','25.000','17.000','AAAAAAAAAAAAAAAA','Vé Hạ Long','card-actions'])assert.ok(r.html.includes(value),value);assert.ok(!r.html.includes('HIDDEN-OLDEST'));assert.equal((r.html.match(/data-card-log-row/g)||[]).length,50);
+  const second=await get('detail/'+c.cardId+'?logPage=2');
+  assert.match(second.html,/HIDDEN-OLDEST/);
+  assert.equal((second.html.match(/data-card-log-row/g)||[]).length,1);
   await Role.updateOne({_id:admin.role},{$set:{permissions:['card-view']}});const limited=await get('detail/'+c.cardId);assert.ok(!limited.html.includes('value="revoke"'));assert.ok(!limited.html.includes('value="lock"'));assert.ok(!limited.html.includes('data-card-sync'));
 });
 it('pending credit section excludes unsigned failed credits but retains failed signed liability',async()=>{

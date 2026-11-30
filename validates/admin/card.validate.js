@@ -1,9 +1,21 @@
 const Joi=require('joi');
+const customerEmail=require('../../helpers/customer-email.helper');
 const id=Joi.string().hex().length(24);
 const cardId=Joi.string().hex().length(32).required();
+const departureDate=Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/);
 const text=max=>Joi.string().trim().max(max).allow('');
+const issueTextFields=['fullName','phone','idNumber','emergencyName','emergencyPhone','bloodType','allergies'];
+module.exports.normalizePrepare=function(body){
+  if(!body?.customer || Object.getPrototypeOf(body.customer)!==Object.prototype)return body;
+  const customer={...body.customer};
+  for(const field of issueTextFields){
+    if(typeof customer[field]==='string')customer[field]=customer[field].trim().normalize('NFC');
+  }
+  if(typeof customer.email==='string')customer.email=customerEmail.normalize(customer.email);
+  return {...body,customer};
+};
 const customer=Joi.object({
-  fullName:Joi.string().trim().min(1).max(60).required(),email:Joi.string().email({tlds:{allow:false}}).max(254).required(),
+  fullName:Joi.string().trim().min(1).max(60).required(),email:Joi.string().email({allowUnicode:false,tlds:{allow:false}}).max(254).required(),
   phone:text(15),dob:Joi.string().isoDate(),gender:Joi.string().valid('male','female','other'),idNumber:text(20),
   emergencyName:text(60),emergencyPhone:text(15),bloodType:text(3),allergies:text(120)
 }).unknown(false);
@@ -21,8 +33,9 @@ module.exports.schemas={
   }),
   init:Joi.object({cardId,response:Joi.string().hex().length(256).required(),sw:Joi.string().hex().length(4).required()}).unknown(false),
   card:Joi.object({cardId}).unknown(false),
-  checkinLookup:Joi.object({cardId,tourId:id.required()}).unknown(false),
-  checkinUse:Joi.object({cardId,orderId:id.required(),itemIndex:Joi.number().integer().min(0).max(1000).required()}).unknown(false),
+  issueStatus:Joi.object({requestId:Joi.string().hex().length(32).required()}).unknown(false),
+  checkinLookup:Joi.object({cardId,tourId:id.required(),departureDate}).unknown(false),
+  checkinUse:Joi.object({cardId,orderId:id.required(),itemIndex:Joi.number().integer().min(0).max(1000).required(),tourId:id,departureDate}).and('tourId','departureDate').unknown(false),
   cancel:Joi.object({cardId:Joi.string().hex().length(32),requestId:Joi.string().hex().length(32)}).xor('cardId','requestId').unknown(false)
 };
 

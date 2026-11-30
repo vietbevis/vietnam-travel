@@ -58,6 +58,104 @@ const lookup=(extra={})=>post('lookup',{cardId:customerCard.cardId,tourId,...ext
 const use=(o,itemIndex=0,extra={})=>post('use',{cardId:customerCard.cardId,orderId:String(o._id),itemIndex,...extra});
 const actor={actorType:'admin'};
 let binding,sys;
+async function checkinPage(query={},cookie=token) {
+  const response=await fetch(base+'/admin/card/checkin?'+new URLSearchParams(query),{headers:{accept:'text/html',cookie:'token='+cookie}});
+  return { http: response.status, html: await response.text() };
+}
+const vietnamDay=instant=>new Date(instant.getTime()+7*3600000).toISOString().slice(0,10);
+const countCheckinRows=html=>(html.match(/data-checkin-row/g)||[]).length;
+
+it('scanner is visible without a trip and keeps its trip choices outside the lookup filters',async()=>{
+  const day=vietnamDay(new Date());
+  await order({orderCode:'SCANNER-ONLY'},{departureDate:new Date(day+'T12:00:00+07:00')});
+  const {html}=await checkinPage({orderCode:'NO MATCH',page:'99'});
+  assert.match(html,/data-card-checkin/);
+  assert.match(html,/data-checkin-scan[^>]*disabled|disabled[^>]*data-checkin-scan/);
+  assert.match(html,new RegExp(`value="${tourId}:${day}"`));
+  assert.equal(countCheckinRows(html),0);
+});
+
+it('scanner day isolates departures while two orders of the same card remain eligible together',async()=>{
+  const today=vietnamDay(new Date());
+  const departure=new Date(today+'T12:00:00+07:00');
+  const tomorrow=new Date(departure.getTime()+86400000);
+  const first=await order({orderCode:'SCAN00000001'},{departureDate:departure});
+  const second=await order({orderCode:'SCAN00000002'},{tourId:tourId.toUpperCase(),departureDate:departure,quantityAdult:1});
+  const other=await order({orderCode:'SCAN00000003'},{departureDate:tomorrow});
+  await order({orderCode:'SCAN00000004',customerId:new (require('mongoose').Types.ObjectId)().toString()},{departureDate:departure});
+  const scanned=await lookup({departureDate:today});
+  assert.equal(scanned.http,200);
+  assert.deepEqual(scanned.items.map(item=>[item.orderCode,item.pax]),[['SCAN00000001',3],['SCAN00000002',2]]);
+  assert.equal((await use(other,0,{tourId,departureDate:today})).http,409);
+  assert.equal(await Op.countDocuments(),0);
+  const selected=await use(first,0,{tourId,departureDate:today});
+  assert.equal(selected.http,200,JSON.stringify(selected));
+  await confirmUse(selected.opId);
+  assert.equal(await status(first),'used');
+  assert.equal(await status(second),'written');
+  assert.equal(await status(other),'written');
+});
+
+it('check-in list filters the same paid item by tour and VN day with order and customer literal search',async()=>{
+  const today=vietnamDay(new Date());
+  const localMidnight=new Date(today+'T00:00:00+07:00');
+  const departure=new Date(localMidnight.getTime()+1);
+  const nextDay=new Date(localMidnight.getTime()+86400000);
+  const baseItem={tourId,name:'Tour thử chuyến',departureDate:departure,quantityAdult:2,quantityChildren:1,quantityBaby:0,ticketStatus:'used'};
+  await order({orderCode:'LIST.[01]',fullName:'Khách [G4]',items:[baseItem,{...baseItem,tourId:otherTourId,quantityAdult:90},{...baseItem,departureDate:nextDay,quantityAdult:80}]});
+  await order({orderCode:'LIST.[02]',fullName:'Khách [G4]'},{...baseItem,departureDate:new Date(localMidnight.getTime()-1)});
+  await order({orderCode:'LIST.[03]',fullName:'Khách [G4]',status:'cancel'},{...baseItem});
+  await order({orderCode:'LIST.[04]',fullName:'Khách [G4]',paymentStatus:'unpaid'},{...baseItem});
+  await order({orderCode:'LIST.[05]',fullName:'Khách [G4]'},{...baseItem,ticketStatus:'pending-delete'});
+  await order({orderCode:'LIST.[06]',fullName:'Khách G4'},{...baseItem});
+  const query={tourId:tourId.toUpperCase(),departureDate:today,orderCode:'LIST.[',customer:'[g4]'};
+  const {http,html}=await checkinPage(query);
+  assert.equal(http,200);
+  assert.equal(countCheckinRows(html),1);
+  assert.match(html,/LIST\.\[01\]/);
+  assert.doesNotMatch(html,/LIST\.\[0[2-6]\]/);
+  assert.match(html,/Số mục vé<\/dt><dd>1<\/dd>/);
+  assert.match(html,/Tổng số khách<\/dt><dd>3<\/dd>/);
+  assert.match(html,/Mục đã check-in<\/dt><dd>1<\/dd>/);
+  assert.match(html,new RegExp(`value="${tourId}:${today}" selected`));
+  const following=await checkinPage({...query,departureDate:vietnamDay(nextDay)});
+  assert.equal(countCheckinRows(following.html),1);
+  assert.match(following.html,/Tổng số khách<\/dt><dd>81<\/dd>/);
+  const outside=await checkinPage({...query,departureDate:vietnamDay(new Date(localMidnight.getTime()-1))});
+  assert.equal(countCheckinRows(outside.html),0);
+  assert.match(outside.html,/data-checkin-scan[^>]*disabled|disabled[^>]*data-checkin-scan/);
+  assert.equal(countCheckinRows((await checkinPage({tourId,keyword:'LIST.[01]'})).html),2);
+  await Role.updateOne({_id:admin.role},{$set:{permissions:['card-view']}});
+  const denied=await checkinPage(query);
+  assert.equal(denied.http,403);
+  assert.doesNotMatch(denied.html,/LIST\.\[01\]|Khách \[G4\]/);
+});
+
+it('check-in totals span filtered rows while pagination clamps and keeps query values',async()=>{
+  const departure=new Date(vietnamDay(new Date())+'T12:00:00+07:00');
+  for(let index=0;index<12;index++){
+    await order({orderCode:'G4-PAGE-'+String(index).padStart(2,'0'),fullName:'Khách & người nhà'},{departureDate:departure,ticketStatus:index===0?'used':'written',...(index===1?{checkinOpId:'B1'.repeat(12)}:{})});
+  }
+  await order({orderCode:'G4-OUTSIDE',fullName:'Khách khác'},{departureDate:departure});
+  const query={tourId,departureDate:vietnamDay(departure),customer:'Khách & người nhà',pageSize:'5'};
+  const first=await checkinPage(query);
+  assert.equal(first.http,200);
+  assert.equal(countCheckinRows(first.html),5);
+  assert.match(first.html,/Số mục vé<\/dt><dd>12<\/dd>/);
+  assert.match(first.html,/Tổng số khách<\/dt><dd>36<\/dd>/);
+  assert.match(first.html,/Mục đã check-in<\/dt><dd>1<\/dd>/);
+  assert.match(first.html,/Chờ đối soát check-in/);
+  assert.match(first.html,/<option value="2">Trang 2<\/option>/);
+  assert.match(first.html,/customer=Kh%C3%A1ch\+%26\+ng%C6%B0%E1%BB%9Di\+nh%C3%A0/);
+  assert.doesNotMatch(first.html,/G4-OUTSIDE/);
+  const last=await checkinPage({...query,page:'9999'});
+  assert.equal(countCheckinRows(last.html),2);
+  assert.match(last.html,/Trang 3\/3/);
+  assert.match(last.html,/G4-PAGE-11/);
+  assert.doesNotMatch(last.html,/G4-PAGE-00/);
+  assert.match(last.html,/Số mục vé<\/dt><dd>12<\/dd>/);
+});
+
 async function confirmUse(opId) {
   await E.signOp({opId,challengeHex:challenge,...actor,actorId:String(admin.id)});
   return E.confirmOp({opId,sw:'9000',...actor,actorId:String(admin.id)});
@@ -105,6 +203,41 @@ it('use refuses pending, outside window, cancelled, unpaid and foreign orders wi
   assert.equal((await use(await order(),9)).http,404);
   assert.equal(await Op.countDocuments(),0);
   assert.equal(await Log.countDocuments({action:'checkin-use',result:'fail'}),6);
+});
+it('scanner and operation guard exclude legacy cancelled orders and item cancellations',async()=>{
+  const eligible=await order();
+  const cancelledOrders=[
+    await order({status:'cancelled'}),
+    await order({},{cancelled:true}),
+    await order({},{status:'cancelled'})
+  ];
+  const scanned=await lookup();
+  assert.equal(scanned.code,'success');
+  assert.deepEqual(scanned.items.map(item=>item.orderId),[eligible.id]);
+  const useArgs={cardId:customerCard.cardId,type:'use-ticket',actorType:'admin',actorId:String(admin.id)};
+  for(const cancelled of cancelledOrders){
+    assert.equal((await use(cancelled)).http,409);
+    await assert.rejects(E.createOp({...useArgs,params:{orderId:cancelled.id,itemIndex:0}}),{code:'OP_STATE'});
+  }
+  const draft=await use(eligible);
+  assert.equal(draft.code,'success');
+  await Order.updateOne({_id:eligible._id},{$set:{status:'cancelled'}});
+  await assert.rejects(E.signOp({opId:draft.opId,challengeHex:challenge,...actor,actorId:String(admin.id)}),{code:'OP_STATE'});
+  assert.equal((await Order.findById(eligible.id)).items[0].checkinOpId,undefined);
+  assert.equal(await Op.countDocuments(),1);
+});
+it('ticket sync skips cancelled legacy writes and keeps canonical pending deletion eligible',async()=>{
+  const late=await order({status:'cancelled'},{ticketStatus:'pending'});
+  const itemCancelled=await order({},{ticketStatus:'pending',cancelled:true});
+  const eligible=await order({},{ticketStatus:'pending'});
+  const deletion=await order({status:'cancel'},{ticketStatus:'pending-delete'});
+  assert.deepEqual(await T.pendingItem(customerCard,'write-ticket'),{orderId:eligible.id,itemIndex:0});
+  assert.deepEqual(await T.pendingItem(customerCard,'delete-ticket'),{orderId:deletion.id,itemIndex:0});
+  for(const cancelled of [late,itemCancelled]){
+    await assert.rejects(E.createOp({cardId:customerCard.cardId,type:'write-ticket',
+      params:{orderId:cancelled.id,itemIndex:0},actorType:'system',actorId:binding}),{code:'OP_STATE'});
+  }
+  assert.equal(await Op.countDocuments(),0);
 });
 it('use-ticket confirm marks the item used with checkedInBy and a second check-in says already used',async()=>{
   const o=await order();

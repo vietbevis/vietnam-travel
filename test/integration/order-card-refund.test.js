@@ -15,6 +15,7 @@ const Op=require('../../models/card-operation.model');
 const CardLog=require('../../models/card-log.model');
 const Nonce=require('../../models/card-nonce.model');
 const E=require('../../helpers/card-op.helper');
+const AdminEvent=require('../../models/admin-event.model');
 const it=(name,fn)=>test(name,{skip:!db.enabled},fn);
 const key=crypto.generateKeyPairSync('rsa',{modulusLength:1024});
 const modulus=Buffer.from(key.publicKey.export({format:'jwk'}).n,'base64url').toString('hex').toUpperCase();
@@ -31,9 +32,16 @@ before(async()=> {
   }
   const app=express();
   app.set('trust proxy',true);
+  app.set('view engine','pug');
+  app.set('views',path.resolve('views'));
+  Object.assign(app.locals,{pathAdmin:'admin',messages:{},account:{fullName:'Nhân viên',roleName:'Quản trị'},settingWebsiteInfo:{}});
   app.use(express.json());
   app.use(cookies());
   app.use('/card-api',require('../../routes/client/card-api.route'));
+  app.use('/admin/order',(req,res,next)=>{
+    req.permissions=res.locals.permissions=permissions;
+    next();
+  },require('../../routes/admin/order.route'));
   // Sửa đơn quản trị (editPatch) không qua middleware flash/permission của trang admin.
   app.patch('/order-edit/:id',(req,res)=>{req.flash=()=>{};req.account={id:ADMIN_ID};req.permissions=permissions;require('../../controllers/admin/order.controller').editPatch(req,res);});
   server=app.listen(0,'127.0.0.1');
@@ -74,6 +82,10 @@ async function request(url,body,token=tokenA) {
 async function patchOrder(id,body) {
   const r=await fetch(base+'/order-edit/'+id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   return{status:r.status,...await r.json()};
+}
+async function viewOrder(id) {
+  const response=await fetch(base+'/admin/order/edit/'+id,{redirect:'manual'});
+  return {status:response.status,html:await response.text()};
 }
 function receipt({txRef,balance,amount,counter,type='debit',id=cardId}) {
   const m=Buffer.alloc(38);
@@ -135,6 +147,7 @@ it('cancelling a wallet-paid order refunds the wallet once, restores stock and s
   assert.equal(r.message,'Đã huỷ đơn và hoàn 1.500.000 đ vào ví thẻ. Tiền sẽ được ghi lên thẻ ở lần cắm thẻ tiếp theo.');
   assert.equal(r.refund.amount,1500000);
   assert.equal(r.refund.overCap,false);
+  assert.equal(await AdminEvent.countDocuments({type:'refund-pending',resourceId:String(order._id)}),1);
   const cancelled=await Order.findById(order._id).lean();
   assert.equal(cancelled.status,'cancel');
   assert.equal(cancelled.paymentStatus,'paid');
@@ -214,6 +227,15 @@ it('the next card sync writes the refund credit to the chip with a verified rece
   assert.ok(done.completedAt instanceof Date && done.completedAt >= refund.createdAt);
   const card=await Card.findOne({cardId}).lean();
   assert.deepEqual([card.balance,card.txCounter],[2000000,2]);
+  permissions=['order-view'];
+  const page=await viewOrder(order._id);
+  assert.equal(page.status,200,page.html);
+  assert.match(page.html,/Đã ghi lên thẻ/);
+  assert.ok(!page.html.includes(done.receiptHex));
+  await Tx.updateOne({_id:refund._id},{$set:{balanceAfter:2000001}});
+  const inconsistent=await viewOrder(order._id);
+  assert.match(inconsistent.html,/Chưa đủ dữ liệu đối soát/);
+  assert.doesNotMatch(inconsistent.html,/Đã ghi lên thẻ/);
 });
 
 it('a refund credit not linked to a cancelled order cannot be signed onto the chip',async()=> {
@@ -266,6 +288,83 @@ it('refund goes to the customer current card after the paying card was replaced'
   assert.equal(r.refund.cardId,newCardId);
   const log=await CardLog.findOne({action:'card-refund'}).lean();
   assert.deepEqual([log.cardId,log.detail.paidCardId],[newCardId,debit.cardId]);
+});
+
+it('order detail shows the refund origin and the final held credit after card replacement', async () => {
+  const rootRef='A1'.repeat(8), movedRef='B1'.repeat(8), leafRef='C1'.repeat(8), amount=1_500_000;
+  const order=await makeOrder({status:'cancel',paymentStatus:'paid',paidAmount:amount,total:1_600_000,refundTxRef:rootRef});
+  const thirdCardId='33'.repeat(16);
+  await Card.updateOne({cardId},{$set:{status:'revoked',isCurrent:false,revokedReason:'replaced',replacement:{actorId:ADMIN_ID}}});
+  const root=await Tx.create({txRef:rootRef,cardId,orderId:order.id,type:'credit',source:'refund',amount,status:'pending-card'});
+  permissions=['order-view'];
+  const beforeTransfer=await viewOrder(order.id);
+  assert.equal(beforeTransfer.status,200,beforeTransfer.html);
+  assert.match(beforeTransfer.html,/Chờ hoàn tất cấp lại thẻ/);
+  assert.doesNotMatch(beforeTransfer.html,/Chờ ghi lên thẻ ở lần cắm thẻ tiếp theo/);
+  await Card.create([
+    {cardId:newCardId,cardType:'customer',ownerId:A.id,status:'revoked',isCurrent:false},
+    {cardId:thirdCardId,cardType:'customer',ownerId:A.id,status:'active',balance:49_000_000}
+  ]);
+  await Tx.updateOne({_id:root._id},{$set:{status:'failed',failReason:'moved'}});
+  await Tx.create([
+    {txRef:movedRef,cardId:newCardId,movedFrom:rootRef,type:'credit',source:'refund',amount,status:'failed',failReason:'moved'},
+    {txRef:leafRef,cardId:thirdCardId,movedFrom:movedRef,type:'credit',source:'refund',amount,status:'pending-card',capHeldAt:new Date()}
+  ]);
+  const response=await viewOrder(order.id);
+  assert.equal(response.status,200,response.html);
+  assert.match(response.html,new RegExp(rootRef));
+  assert.match(response.html,new RegExp(leafRef));
+  assert.match(response.html,/vượt hạn mức ví/);
+  assert.doesNotMatch(response.html,new RegExp(thirdCardId));
+  await Card.updateOne({cardId:thirdCardId},{$set:{balance:48_000_000}});
+  const hasRoom=await viewOrder(order.id);
+  assert.match(hasRoom.html,/Chờ ghi lên thẻ ở lần cắm thẻ tiếp theo/);
+  assert.doesNotMatch(hasRoom.html,/vượt hạn mức ví/);
+  permissions=[];
+  assert.equal((await viewOrder(order.id)).status,403);
+});
+
+it('order detail claims cash payout only with a single matching completed payout', async () => {
+  const rootRef='A2'.repeat(8), payoutRef='B2'.repeat(8), secondPayoutRef='C2'.repeat(8), amount=1_500_000;
+  const order=await makeOrder({status:'cancel',paymentStatus:'paid',refundTxRef:rootRef});
+  await Tx.create({txRef:rootRef,cardId,orderId:order.id,type:'credit',source:'refund',amount,status:'failed',failReason:'refunded'});
+  permissions=['order-view'];
+  const payout={cardId,type:'debit',source:'refund',amount,status:'done',movedFrom:rootRef};
+
+  let page=await viewOrder(order.id);
+  assert.equal(page.status,200,page.html);
+  assert.match(page.html,/Chưa đủ dữ liệu đối soát/);
+  assert.doesNotMatch(page.html,/Đã hoàn tiền mặt/);
+  await Tx.create({...payout,txRef:payoutRef});
+  page=await viewOrder(order.id);
+  assert.match(page.html,/Đã hoàn tiền mặt/);
+  assert.match(page.html,new RegExp(payoutRef));
+  await Tx.create({...payout,txRef:secondPayoutRef});
+  page=await viewOrder(order.id);
+  assert.match(page.html,/Chưa đủ dữ liệu đối soát/);
+  assert.doesNotMatch(page.html,/Đã hoàn tiền mặt/);
+  assert.doesNotMatch(page.html,new RegExp(`${payoutRef}|${secondPayoutRef}`));
+});
+
+it('order detail omits a refund chain whose intermediate card belongs to another customer', async () => {
+  const rootRef='A3'.repeat(8), foreignRef='B3'.repeat(8), leafRef='C3'.repeat(8), amount=1_500_000;
+  const order=await makeOrder({status:'cancel',paymentStatus:'paid',refundTxRef:rootRef});
+  const other=await Customer.create({email:'other@example.invalid',fullName:'Khách khác'});
+  await Card.create({cardId:newCardId,cardType:'customer',ownerId:other.id,status:'revoked',isCurrent:false});
+  await Tx.create([
+    {txRef:rootRef,cardId,orderId:order.id,type:'credit',source:'refund',amount,status:'failed',failReason:'moved'},
+    {txRef:foreignRef,cardId:newCardId,movedFrom:rootRef,type:'credit',source:'refund',amount,status:'failed',failReason:'moved'},
+    {txRef:leafRef,cardId,movedFrom:foreignRef,type:'credit',source:'refund',amount,status:'pending-card'}
+  ]);
+  permissions=['order-view'];
+  const page=await viewOrder(order.id);
+  assert.equal(page.status,200,page.html);
+  assert.match(page.html,/Chưa đủ dữ liệu đối soát/);
+  assert.doesNotMatch(page.html,new RegExp(`${foreignRef}|${leafRef}|${newCardId}`));
+  await Tx.updateOne({txRef:rootRef},{$set:{cardId:newCardId}});
+  const foreignOrigin=await viewOrder(order.id);
+  assert.match(foreignOrigin.html,/Chưa đủ dữ liệu đối soát/);
+  assert.doesNotMatch(foreignOrigin.html,new RegExp(rootRef));
 });
 
 it('refund is refused with a clear message when the customer has no active card',async()=> {

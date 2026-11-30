@@ -13,19 +13,20 @@ const { asyncRoute } = require('../../middlewares/http-route.middleware');
 
 router.use('/card-api', require('./card-api.route'));
 router.use(require('../../middlewares/client/customer-auth.middleware').optional);
-function loadPageLocals(middleware) {
+function loadPageLocals(middleware, presentationOnly = false) {
   return asyncRoute((req, res, next) => {
+    if (presentationOnly && (!['GET', 'HEAD'].includes(req.method) || req.accepts(['html', 'json']) !== 'html')) return next();
     if ((req.method === 'POST' && req.path === '/order/payment-zalopay-result') ||
         (req.method === 'GET' && req.path === '/order/payment-vnpay-result')) return next();
     return middleware(req, res, next);
   });
 }
 router.use((req, res, next) => {
-  res.locals.settingWebsiteInfo = {};
+  if (!res.locals.settingWebsiteInfo) res.locals.settingWebsiteInfo = {};
   res.locals.categoryList = [];
   next();
 });
-router.use(loadPageLocals(settingMiddleware.websiteInfo));
+router.use(loadPageLocals(settingMiddleware.websiteInfo, true));
 router.use(loadPageLocals(categoryMiddleware.list));
 router.use('/account',require('./account.route'));
 

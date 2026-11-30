@@ -8,6 +8,7 @@ router.get('/issue',controller.issue);
 router.post('/issue/prepare',controller.issuePrepare);
 router.post('/issue/init-confirm',controller.issueInitConfirm);
 router.post('/issue/finish',controller.issueFinish);
+router.post('/issue/status',controller.issueStatus);
 router.post('/issue/cancel',controller.issueCancel);
 router.post('/op/sign',controller.opSign);
 router.post('/op/confirm',controller.opConfirm);

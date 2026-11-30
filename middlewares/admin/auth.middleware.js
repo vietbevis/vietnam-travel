@@ -15,7 +15,7 @@ function denyRequest(req,res,notice){
   return deny(res,notice);
 }
 module.exports.verifyToken=async(req,res,next)=>{
-  let decoded;try{decoded=token.decode(req.cookies?.token);const ctx=await token.resolve(decoded);if(!ctx)return denyRequest(req,res,await needsCardRelogin(decoded));token.attach(req,ctx);ctx.account.roleName=ctx.role.name;res.locals.account=ctx.account;res.locals.permissions=effectivePermissions(req.permissions);next();}catch{return denyRequest(req,res,await needsCardRelogin(decoded));}
+  let decoded;try{decoded=token.decode(req.cookies?.token);const ctx=await token.resolve(decoded);if(!ctx)return denyRequest(req,res,await needsCardRelogin(decoded));token.attach(req,ctx);ctx.account.roleName=ctx.role.name;res.locals.account=ctx.account;res.locals.permissions=effectivePermissions(req.permissions);res.locals.notificationEnabled=require('../../helpers/admin-notification.helper').canReceiveNotifications(req.permissions);next();}catch{return denyRequest(req,res,await needsCardRelogin(decoded));}
 };
 module.exports.verifyResetToken=async(req,res,next)=>{
   if(!req.cookies?.resetToken)return deny(res);

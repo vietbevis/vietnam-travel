@@ -112,7 +112,9 @@ function isolatedEnvironment(runId, mode) {
   return {
     ...runtimeEnvironment(), NODE_ENV: 'development', G16_RUN_ID: runId,
     ...(mode === '--g2' ? { G2_ACCEPTANCE: '1' } : {}),
-    ...(mode === '--g3' ? { G3_ACCEPTANCE: '1' } : {}),
+    ...(['--g3','--g4','--g5'].includes(mode) ? { G3_ACCEPTANCE: '1' } : {}),
+    ...(['--g4','--g5'].includes(mode) ? { G4_ACCEPTANCE: '1' } : {}),
+    ...(mode === '--g5' ? { G5_ACCEPTANCE: '1' } : {}),
     DATABASE: mongoBase + '/vietnam-travel-g16-acceptance-' + runId + '?directConnection=true&replicaSet=' + replica,
     PORT: String(ports.website), CARD_AGENT_URL: agent, DOMAIN_WEBSITE: web,
     CARD_SERVER_KEY_PATH: path.join(root, 'smartcard', 'test-vectors', 'server-test-key.pem'),
@@ -164,10 +166,10 @@ async function run(requestStop, mode) {
 
 async function main() {
   const [command, runId] = process.argv.slice(2);
-  const fixtureMode = ['--g2', '--g3'].includes(command) && process.argv.length === 3;
+  const fixtureMode = ['--g2', '--g3', '--g4', '--g5'].includes(command) && process.argv.length === 3;
   if (command && !fixtureMode) {
     if (command !== '--stop' || !/^[a-f0-9]{16}$/.test(runId || '') || process.argv.length !== 4) {
-      throw new Error('Cach dung: node scripts/acceptance-g1.cjs [--g2 | --g3 | --stop RunID]');
+      throw new Error('Cach dung: node scripts/acceptance-g1.cjs [--g2 | --g3 | --g4 | --g5 | --stop RunID]');
     }
     fs.writeFileSync(path.join(runs, runId, 'stop.request'), '', { flag: 'a' });
     console.log('Da gui yeu cau dung fixture', runId);

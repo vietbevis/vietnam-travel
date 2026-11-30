@@ -6,6 +6,8 @@ const Tx = require('../models/card-transaction.model');
 const apdu = require('./card-apdu.helper');
 const crypto = require('./card-crypto.helper');
 const variableConfig = require('../config/variable');
+const notifications = require('./admin-notification.helper');
+const businessNotifications = require('./admin-business-notification.helper');
 // Mọi phương thức trong cấu hình (cổng, ví thẻ, và admin xác nhận tiền mặt/chuyển khoản); filter luôn ghim đúng phương thức của đơn.
 const METHODS = variableConfig.paymentMethod.map(item=>item.value);
 const validAmount = value => Number.isSafeInteger(value) && value > 0;
@@ -79,8 +81,10 @@ async function settleLinked(compare,session) {
   if (!current || !validAmount(current.total))
     return false;
   if (!current.customerId && compare.paymentMethod !== 'card') {
-    return !!await Order.findOneAndUpdate({ ...compare, total: current.total, customerId: customerMatch(current) },
+    const paid = await Order.findOneAndUpdate({ ...compare, total: current.total, customerId: customerMatch(current) },
       paidUpdate(false, current.total), { session, new: true });
+    if (paid) await businessNotifications.order('order-paid', paid, session);
+    return !!paid;
   }
   let paidAt;
   if (compare.paymentMethod === 'card') {
@@ -105,6 +109,7 @@ async function settleLinked(compare,session) {
   const result=await Customer.updateOne({_id:owner._id,deleted:false,totalSpent:owner.totalSpent},{$inc:{totalSpent:current.total}},{session,runValidators:true});
   if(result.modifiedCount!==1)
     throw new Error('Không thể cập nhật chi tiêu khách hàng.');
+  await businessNotifications.order('order-paid', paid, session);
   return true;
 }
 module.exports.markOrderPaidInSession=markOrderPaidInSession;
@@ -119,7 +124,10 @@ module.exports.markOrderPaid = async (filter,method) => {
     return false;
   const compare = {...base,total:order.total,customerId:customerMatch(order)};
   if (!order.customerId) {
-    return !!await Order.findOneAndUpdate(compare,paidUpdate(false,order.total),{new:true});
+    const event = await notifications.snapshot(businessNotifications.orderInput('order-paid', order));
+    const update = paidUpdate(false, order.total);
+    update.$set.adminNotificationEvent = event;
+    return !!await Order.findOneAndUpdate(compare, update, { new: true });
   }
   // Không hạ cấp sang hai update rời: standalone phải từ chối trước mọi ghi persisted.
   const hello = await Order.db.db.admin().command({hello:1});

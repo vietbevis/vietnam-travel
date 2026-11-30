@@ -1,61 +1,90 @@
 extends ../layouts/default.pug
 include ../mixins/card-audit.pug
+include ../mixins/list-pagination.pug
 
 block main
   .ca-page
-    a.ca-back(href=`/${pathAdmin}/card/list`)
+    a.ca-back(href=listHref)
       i.fa-solid.fa-arrow-left
       | Danh sách thẻ
     .ca-head
       h1.box-title Chi tiết thẻ
     .ca-layout-detail
-      .ca-card
+      .ca-card(class=card.cardType==='customer' && card.owner ? 'ca-card-identity' : undefined data-card-reader=card.cardType==='customer' && card.owner ? true : undefined data-card-id=card.cardId)
         h2
           i.fa-solid.fa-id-card
           | Thông tin thẻ
-        dl.ca-dl
-          dt Mã thẻ
-          dd= card.cardId
-          dt Loại thẻ
-          dd= card.cardType==='customer'?'Khách hàng':'Nhân viên'
-          dt Trạng thái server
-          dd
-            span.badge(data-card-current-status class=({active:'badge-green',locked:'badge-orange',revoked:'badge-red',issuing:'badge-blue'})[card.status]||'badge-grey')= statusNames[card.status]
-          dt Chủ thẻ
-          dd= card.owner && card.owner.fullName || 'Không còn thông tin chủ thẻ'
-          dt Email
-          dd= card.owner && card.owner.email || 'Chưa có'
-          dt Số điện thoại
-          dd= card.owner && card.owner.phone || 'Chưa có'
-          if permissions.includes('card-edit') && card.cardType==='customer' && card.owner
-            if card.owner.address
-              dt Địa chỉ trên website
-              dd= card.owner.address
-            if card.owner.webAvatar
-              dt Ảnh đại diện website
+        .ca-card-identity-body
+          dl.ca-dl
+            dt Mã thẻ
+            dd= card.cardId
+            dt Loại thẻ
+            dd= card.cardType==='customer'?'Khách hàng':'Nhân viên'
+            dt Trạng thái server
+            dd
+              span.badge(data-card-current-status class=({active:'badge-green',locked:'badge-orange',revoked:'badge-red',issuing:'badge-blue'})[card.status]||'badge-grey')= statusNames[card.status]
+            dt Trạng thái PIN chip
+            dd(data-card-chip-pin) Chưa xác định
+            dt Vòng đời
+            dd= card.isCurrent===true ? 'Thẻ hiện hành' : card.isCurrent===false ? 'Thẻ cũ hoặc đã đóng' : 'Chưa xác định'
+            if card.activatedAt
+              dt Kích hoạt
+              dd= card.activatedAt.toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})
+            each related in replacements
+              dt= related.cardId===card.replaceOf ? 'Thẻ trước' : 'Thẻ cấp lại'
               dd
-                img.profile-avatar(src=card.owner.webAvatar alt="Ảnh đại diện website" width="42" height="42")
-          if card.revokedReason || card.lockedReason
-            dt Lý do khóa / thu hồi
-            dd= card.revokedReason || card.lockedReason
+                a(href=`/${pathAdmin}/card/detail/${related.cardId}`)= related.cardId
+                |  · #{statusNames[related.status]}
+            dt Chủ thẻ
+            dd= card.owner && card.owner.fullName || 'Không còn thông tin chủ thẻ'
+            dt Email
+            dd= card.owner && card.owner.email || 'Chưa có'
+            dt Số điện thoại
+            dd= card.owner && card.owner.phone || 'Chưa có'
+            if permissions.includes('card-edit') && card.cardType==='customer' && card.owner
+              if card.owner.address
+                dt Địa chỉ trên website
+                dd= card.owner.address
+              if card.owner.webAvatar
+                dt Ảnh đại diện website
+                dd
+                  img.profile-avatar(src=card.owner.webAvatar alt="Ảnh đại diện website" width="42" height="42")
+            if card.revokedReason || card.lockedReason
+              dt Lý do khóa / thu hồi
+              dd= card.revokedReason || card.lockedReason
+          if card.cardType==='customer' && card.owner
+            figure.ca-card-portrait
+              img(alt=`Ảnh hồ sơ thẻ của ${card.owner.fullName || 'khách hàng'}` width="160" height="200" decoding="async" data-card-portrait-image hidden)
+              .ca-card-portrait-empty(data-card-portrait-empty) Cần đọc thẻ
+              figcaption Ảnh hồ sơ trên thẻ
+        if card.cardType==='customer' && card.owner && card.status==='active' && card.isCurrent
+          .ca-card-read-actions
+            button.ca-btn.ca-btn-light(type="button" data-card-read) Đọc thẻ
+            p.ca-note Cắm đúng thẻ và nhập PIN của khách.
+            p.ca-note(data-card-read-message role="status" aria-live="polite")
       .ca-card
         h2
           i.fa-solid.fa-wallet
           | Ví thẻ
-        .ca-label= card.isCurrent && card.status === 'active' ? 'Số dư khả dụng trên server' : 'Số dư ghi nhận trên server'
+        .ca-label Số dư ghi nhận trên hệ thống
         p.ca-balance= card.balance.toLocaleString('vi-VN')
           small  đ
-        p.ca-note Số dư trên thẻ (chip) được đối chiếu khi cắm thẻ và đồng bộ.
+        if chipBalance
+          p.ca-note Số dư chip tại biên nhận gần nhất #{chipBalance.balanceAfter.toLocaleString('vi-VN')} đ · #{chipBalance.completedAt.toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}
+        else
+          p.ca-note Số dư chip chưa xác định. Cắm thẻ để đối chiếu.
+        p.ca-note(data-card-read-balance hidden)
         if !card.isCurrent
           p.ca-note Thẻ này không còn là thẻ hiện hành. Số dư ở đây là dữ liệu để đối soát.
-        h3.ca-label(style="margin-top:18px") Khoản ghi có đang chờ
+        h3#card-pending.ca-label(style="margin-top:18px") Khoản ghi có đang chờ
         ul.ca-tickets.ca-pending(data-pending-credits="")
-          each tx in pendingCredits
+          each tx in pendingCredits.rows
             li
               i.fa-solid.fa-hourglass-half
-              | #{tx.txRef} · #{tx.amount.toLocaleString('vi-VN')} đ · #{cardTxStatus(tx.status)}
-          if !pendingCredits.length
+              | #{tx.txRef} · #{tx.amount.toLocaleString('vi-VN')} đ · #{tx.status}
+          if !pendingCredits.rows.length
             li.ca-none Không có khoản ghi có đang chờ.
+        +listPagination(pendingCredits, pendingCredits.rows.length, 'Trang khoản ghi có', {className:'ca-pagination'})
     .ca-card(style="margin-top:20px")
       h2
         i.fa-solid.fa-ticket
@@ -175,7 +204,7 @@ block main
             .ca-modal-actions
               button.ca-btn(type="button" data-card-new-pin-dismiss) Đã lưu PIN an toàn
 
-    h2.ca-dash-title Giao dịch (100 mục gần nhất, mới nhất trước)
+    h2#card-transactions.ca-dash-title Giao dịch
     .ca-table-wrap
       table.ca-table
         thead
@@ -186,20 +215,25 @@ block main
             th.ca-num Số tiền (đ)
             th Trạng thái
         tbody
-          each tx in transactions
+          each tx in transactions.rows
             tr
               td= new Date(tx.createdAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'})
               td= tx.txRef
-              td #{cardTxType(tx.type)} · #{cardTxSource(tx.source)}
+              td
+                | #{cardTxType(tx.type)} · #{tx.label}
               td.ca-num= tx.amount.toLocaleString('vi-VN')
               td
-                span.badge(class=tx.status==='done' ? 'badge-green' : tx.status==='failed' ? 'badge-red' : 'badge-grey')= cardTxStatus(tx.status)
-          if !transactions.length
+                span.badge(class=tx.statusKey==='done' ? 'badge-green' : tx.statusKey==='failed' ? 'badge-red' : 'badge-grey')= tx.status
+          if !transactions.rows.length
             tr.ca-empty
               td(colspan="5")
                 i.fa-solid.fa-receipt
                 | Chưa có giao dịch.
 
-    h2.ca-dash-title 50 nhật ký gần nhất
-    +cardAudit(logs, false)
+    +listPagination(transactions, transactions.rows.length, 'Trang giao dịch', {className:'ca-pagination'})
+    if logs
+    if logs
+      h2#card-logs.ca-dash-title Nhật ký thẻ
+      +cardAudit(logs.rows, false)
+      +listPagination(logs, logs.rows.length, 'Trang nhật ký thẻ', {className:'ca-pagination'})
   script(src="/admin/assets/js/card-admin.js" defer)

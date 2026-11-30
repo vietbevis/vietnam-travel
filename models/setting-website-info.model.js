@@ -7,7 +7,16 @@ const schema = new mongoose.Schema(
     email: String,
     address: String,
     logo: String,
-    favicon: String
+    favicon: String,
+    facebookUrl: String,
+    youtubeUrl: String,
+    zaloUrl: String,
+    tiktokUrl: String,
+    instagramUrl: String,
+    bankAccountName: String,
+    bankAccountNumber: String,
+    bankName: String,
+    bankQr: String
   }
 );
 

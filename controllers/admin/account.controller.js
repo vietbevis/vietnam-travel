@@ -6,6 +6,9 @@ const adminToken=require('../../helpers/admin-token.helper');
 const cardAuth=require('../../helpers/card-auth.helper');
 const Joi=require('joi');
 const { newPassword } = require('../../validates/admin/credential-fields');
+const { registerSchema } = require('../../validates/admin/account.validate');
+const { emailKey, emailMatch, lockEmail } = require('../../helpers/admin-email.helper');
+const inTransaction = require('../../helpers/mongo-transaction.helper');
 
 const adminOtp = require("../../helpers/admin-otp.helper");
 const mailHelper = require("../../helpers/mail.helper");
@@ -21,9 +24,11 @@ module.exports.loginPost=async(req,res)=>{
   const {email,password,rememberPassword}=req.body||{};
   const invalid=()=>res.json({code:'error',message:'Email, mật khẩu không đúng hoặc tài khoản chưa được kích hoạt.'});
   // Chỉ nhận chuỗi: object toán tử ({"$ne":null}) không được chọn tài khoản, mật khẩu không phải chuỗi không làm bcrypt ném lỗi.
-  if(typeof email!=='string'||typeof password!=='string'||!email||!password||email.length>254||password.length>256)return invalid();
-  if(!await adminOtp.quota('login',email.trim().toLowerCase(),req.ip||'',new Date()))return invalid();
-  const account=await AccountAdmin.findOne({email,deleted:false});
+  const canonical=emailKey(email);
+  if(!canonical||typeof password!=='string'||!password||password.length>256)return invalid();
+  if(!await adminOtp.quota('login',canonical,req.ip||'',new Date()))return invalid();
+  const matches=await AccountAdmin.find({email:emailMatch(canonical),deleted:false}).limit(2);
+  const account=matches.length===1?matches[0]:null;
   if(!account||typeof account.password!=='string'||!await bcrypt.compare(password,account.password)||account.status!=='active')return invalid();
   if(account.cardRequired){
     if(!await Card.exists({ownerId:account.id,cardType:'staff',status:'active',isCurrent:true}))return res.json({code:'error',message:'Thẻ nhân viên đã bị khoá hoặc thu hồi. Liên hệ quản trị viên.'});
@@ -42,37 +47,28 @@ module.exports.register = async (req, res) => {
 }
 
 module.exports.registerPost = async (req, res) => {
-  const { fullName, email, password } = req.body;
-
-  const existAccount = await AccountAdmin.findOne({
-    email: email
-  });
-
-  if(existAccount) {
-    res.json({
-      code: "error",
-      message: "Email đã tồn tại trong hệ thống!"
+  // Validate here as well as at the HTTP boundary; never persist request fields
+  // such as role/status/cardRequired even when this action is called directly.
+  const checked = registerSchema.validate(req.body);
+  if (checked.error) return res.json({ code: 'error', message: 'Dữ liệu đăng ký không hợp lệ!' });
+  const { fullName, email, password } = checked.value;
+  const hashedPassword = await bcrypt.hash(password, 10);
+  let created;
+  try {
+    created = await inTransaction(async session => {
+      await lockEmail(email, session);
+      // Historical deleted identities remain reserved, matching Admin create/edit.
+      if (await AccountAdmin.exists({ email: emailMatch(email) }).session(session)) return false;
+      await AccountAdmin.create([{ fullName, email, password: hashedPassword, status: 'initial' }], { session });
+      return true;
     });
-    return;
+  } catch (error) {
+    // An upsert on the first durable email lock may lose a concurrent insert.
+    if (error.code !== 11000) throw error;
+    created = false;
   }
-
-  // Mã hóa mật khẩu với bcrypt
-  const salt = await bcrypt.genSalt(10); // Tạo ra chuỗi ngẫu nhiên có 10 ký tự
-  const hashedPassword = await bcrypt.hash(password, salt);
-
-  const newAccount = new AccountAdmin({
-    fullName: fullName,
-    email: email,
-    password: hashedPassword,
-    status: "initial"
-  });
-
-  await newAccount.save();
-
-  res.json({
-    code: "success",
-    message: "Đăng ký tài khoản thành công!"
-  });
+  if (!created) return res.json({ code: 'error', message: 'Email đã tồn tại trong hệ thống!' });
+  return res.json({ code: 'success', message: 'Đăng ký tài khoản thành công!' });
 }
 
 module.exports.registerInitial = async (req, res) => {
@@ -87,15 +83,16 @@ module.exports.forgotPassword = async (req, res) => {
   })
 }
 
-const otpEmail = Joi.string().trim().email({ tlds: { allow: false } }).max(254).required();
+const otpEmail = Joi.string().trim().max(254).required().custom((value, helpers) => emailKey(value) || helpers.error('string.email'));
 const otpInput = Joi.object({ email: otpEmail, otp: Joi.string().pattern(/^\d{6}$/).required() }).unknown(false);
 const otpFailure = 'Mã OTP sai, đã dùng, hết hạn hoặc vượt giới hạn thử. Vui lòng kiểm tra mã hoặc yêu cầu mã mới.';
 let pendingMail = 0;
 
 async function activeResetAccount(email) {
-  const escaped = email.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&');
-  const matches = await AccountAdmin.find({ email: new RegExp('^' + escaped + '$', 'i'), status: 'active', deleted: false }).limit(2);
-  return matches.length === 1 ? matches[0] : null;
+  // Ambiguity is checked before status, so an inactive duplicate cannot cause
+  // a reset grant to select a different account than canonical login would.
+  const matches = await AccountAdmin.find({ email: emailMatch(email), deleted: false }).limit(2);
+  return matches.length === 1 && matches[0].status === 'active' ? matches[0] : null;
 }
 
 module.exports.forgotPasswordPost = async (req, res) => {
@@ -178,6 +175,8 @@ module.exports.logoutPost = async (req, res) => {
   res.clearCookie("token");
   res.clearCookie("preToken");
   res.clearCookie("resetToken");
+  // The route action covers Express's case/trailing-slash variants too.
+  require('../../helpers/admin-notification-socket.helper').disconnectToken(req.cookies?.token);
   res.json({
     code: "success",
     message: "Đăng xuất thành công!"

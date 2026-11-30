@@ -1,4 +1,5 @@
 extends ../layouts/default.pug
+include ../mixins/bank-transfer.pug
 
 block main
   .container
@@ -17,6 +18,8 @@ block main
         if orderDetail.walletHoldReleasedAt
           p.card-alert.card-alert-warning Thời gian giữ chỗ đã hết và số chỗ đã được trả lại. Bạn có thể bắt đầu đơn mới từ giỏ hàng.
         p Ngày đặt: #{orderDetail.createdAtFormat}
+        if orderDetail.paymentMethod === 'bank' && orderDetail.paymentStatus === 'unpaid' && orderDetail.status !== 'cancel'
+          +bankTransfer(settingWebsiteInfo, orderDetail)
 
     .section-11(style="padding-top: 20px;")
       .inner-wrap

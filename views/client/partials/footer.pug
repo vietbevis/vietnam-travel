@@ -28,7 +28,11 @@ footer#lien-he.footer
           if settingWebsiteInfo.address
             li= settingWebsiteInfo.address
     .inner-bottom
-      .inner-copyright © 2024 28Tech. All rights reserved.
+      .inner-copyright
+        | © 2026
+        if settingWebsiteInfo.websiteName
+          |  #{settingWebsiteInfo.websiteName}.
+        |  All rights reserved.
       .inner-logo
         a(href="/")
           if settingWebsiteInfo.logo

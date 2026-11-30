@@ -403,8 +403,10 @@ const websiteForm = document.querySelector('#setting-website-info-form');
 if (websiteForm && websiteForm.querySelector('button[type=submit]')) {
   submitAdminForm(websiteForm, () => {
     const data = new FormData();
-    for (const name of ['websiteName', 'phone', 'email', 'address']) data.append(name, websiteForm.elements[name].value);
-    appendAdminImages(websiteForm, data, ['logo', 'favicon']);
+    for (const name of ['websiteName', 'phone', 'email', 'address', 'facebookUrl', 'youtubeUrl', 'zaloUrl', 'tiktokUrl', 'instagramUrl', 'bankAccountName', 'bankAccountNumber', 'bankName']) {
+      data.append(name, websiteForm.elements[name].value);
+    }
+    appendAdminImages(websiteForm, data, ['logo', 'favicon', 'bankQr']);
     return { url: '/' + pathAdmin + '/setting/website-info', method: 'PATCH', body: data };
   }, () => window.location.reload());
 }
@@ -543,12 +545,12 @@ if (adminList) {
   const page = document.querySelector("[pagination]");
   const current = new URL(window.location.href);
   function listUrl(pageSize) {
-    const url = new URL(adminList.action);
+    const url = new URL(adminList.getAttribute("action") || current.pathname, current.origin);
     for (const [key, value] of new FormData(adminList)) {
       if (value.trim()) url.searchParams.set(key, value.trim());
     }
     if (pageSize && pageSize !== "10") url.searchParams.set("pageSize", pageSize);
-    else url.searchParams.delete("pageSize");
+    else if (pageSize) url.searchParams.delete("pageSize");
     return url;
   }
   if (["category", "tour"].includes(adminList.dataset.resource)) {
@@ -567,9 +569,10 @@ if (adminList) {
   page?.addEventListener("change", () => {
     const url = listUrl(size?.value);
     // Từ khóa đang gõ chỉ áp dụng khi người dùng gửi form tìm kiếm.
-    const search = adminList.querySelector('input[type="search"]');
-    url.searchParams.delete(search.name);
-    if (current.searchParams.get(search.name)) url.searchParams.set(search.name, current.searchParams.get(search.name));
+    for (const search of adminList.querySelectorAll('input[type="search"]')) {
+      url.searchParams.delete(search.name);
+      if (current.searchParams.get(search.name)) url.searchParams.set(search.name, current.searchParams.get(search.name));
+    }
     url.searchParams.set("page", page.value);
     window.location.assign(url.href);
   });
@@ -629,7 +632,7 @@ if (adminList) {
   });
   for (const checkbox of checkboxes) checkbox.addEventListener("change", updateSelection);
 
-  const resource = { category: "danh mục", tour: "tour", order: "đơn hàng" }[adminList.dataset.resource];
+  const resource = { category: "danh mục", tour: "tour", order: "đơn hàng", contact: "liên hệ", account: "tài khoản", role: "nhóm quyền" }[adminList.dataset.resource];
   const confirmations = {
     delete: { title: "Chuyển " + resource + " vào thùng rác?", message: "Các mục đã chọn sẽ được ẩn khỏi danh sách đang quản lý.", confirmText: "Chuyển vào thùng rác" },
     undo: { title: "Khôi phục " + resource + "?", message: "Các mục đủ điều kiện sẽ xuất hiện lại trong danh sách.", confirmText: "Khôi phục" },
@@ -643,6 +646,9 @@ if (adminList) {
     active: { title: "Cho phép hoạt động?", message: "Các mục đã chọn sẽ được chuyển sang hoạt động.", confirmText: "Cho phép hoạt động" },
     inactive: { title: "Tạm dừng hoạt động?", message: "Các mục đã chọn sẽ được chuyển sang tạm dừng.", confirmText: "Tạm dừng" }
   };
+  if (['contact', 'account', 'role'].includes(adminList.dataset.resource)) {
+    confirmations.delete = { title: 'Xóa ' + resource + '?', message: 'Hệ thống sẽ kiểm tra điều kiện và ẩn mục khỏi danh sách quản lý.', confirmText: 'Xóa ' + resource };
+  }
   async function act(button, endpoint, action, ids) {
     if (busy || !confirmations[action]) return;
     busy = true;

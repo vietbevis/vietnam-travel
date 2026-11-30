@@ -52,6 +52,12 @@ Ghi chú:
 - Kích thước: khoảng 48 KB CAP nén zip, khoảng 9,5 KB thành phần CAP (Method ~5,7 KB); dữ liệu persistent chủ yếu là
   kho ảnh 10 080 B. Vừa với các thẻ 32 KB trở lên thông thường.
 
+## Chính sách thông tin định danh trên chip
+
+Khách không tự sửa họ tên, ngày sinh hoặc ảnh chân dung trên chip; cần cập nhật phải liên hệ Admin. Chủ dự án đã bỏ self-service cho ba trường này ngày30/11/2026 (**REMOVED_BY_OWNER**), không chờ phiên bản thẻ mới. Liên hệ trên chip, email và ảnh đại diện website giữ phạm vi riêng hiện có.
+
+Luồng Admin giữ nguyên: applet xác minh lệnh server ký, PIN và các guard hiện hành. Không thay AID/APDU, receipt hoặc chính sách ví/vé. [Phân tích lịch sử đã rút khỏi roadmap](../docs/G4_1_FIX_REPORT.md#hợp-đồng-ghi-định-danh)
+
 ## Cài lên thẻ thật (GlobalPlatformPro)
 
     java -jar gp.jar --install applet/build/travelcard.cap

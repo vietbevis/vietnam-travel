@@ -64,6 +64,20 @@ const cardTxType = key => hasKey(types, key) ? types[key] : 'Giao dịch thẻ';
 const cardTxStatus = key => hasKey(financialStatuses, key) ? financialStatuses[key] : 'Cần kiểm tra';
 const cardTxSource = key => hasKey(sources, key) ? sources[key] : 'Nguồn khác';
 
+function walletEntry(row, { cardId, room }) {
+  let label = cardTxSource(row.source);
+  if (row.source === 'refund' && row.type === 'debit') label = 'Chi tiền khi thu hồi';
+  if (row.source === 'transfer') label = row.type === 'credit' ? 'Chuyển từ thẻ cũ' : 'Chuyển sang thẻ mới';
+  const held = row.cardId === cardId && row.type === 'credit' && row.status === 'pending-card' &&
+    row.signedOpId === undefined && row.amount > room;
+  const reason = row.status === 'failed' && { moved:'Đã chuyển nghĩa vụ sang thẻ mới', refunded:'Đã kết thúc tại thẻ thu hồi' }[row.failReason];
+  const signedUnconfirmed = row.signedOpId !== undefined && row.status !== 'done';
+  const status = held ? 'Giữ vì hạn mức ví' : (signedUnconfirmed ? 'Chờ đối soát biên nhận chip' :
+    reason || (row.status === 'reconciliation' && row.paymentReceivedAt ? 'Đã nhận tiền · Chờ đối soát' : cardTxStatus(row.status)));
+  return { txRef:row.txRef, createdAt:row.createdAt, amount:row.amount, type:row.type, statusKey:row.status,
+    label, status, previousCard:row.cardId!==cardId };
+}
+
 function formatCardAudit(entry, actorProfiles = new Map()) {
   const raw = entry.detail || {};
   const label = hasKey(auditActions, entry.action) ? auditActions[entry.action] : 'Thao tác thẻ';
@@ -87,4 +101,4 @@ function formatCardAudit(entry, actorProfiles = new Map()) {
   };
 }
 
-module.exports = { ticketStatusLabel, cardTxType, cardTxStatus, cardTxSource, auditActions, formatCardAudit };
+module.exports = { ticketStatusLabel, cardTxType, cardTxStatus, cardTxSource, walletEntry, auditActions, formatCardAudit };

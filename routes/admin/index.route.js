@@ -24,6 +24,11 @@ const landingPages = [
 
 router.use((req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) res.once('finish', () => {
+    if (res.statusCode >= 400) return;
+    const notices = require('../../helpers/admin-notification.helper');
+    notices.invalidate().catch(() => {});
+  });
   const origin = req.get('origin');
   if (!origin || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   try {
@@ -43,6 +48,7 @@ router.use('/user', authMiddleware.verifyToken, userRoutes)
 router.use('/contact', authMiddleware.verifyToken, contactRoutes)
 router.use('/setting', authMiddleware.verifyToken, settingRoutes)
 router.use('/profile', authMiddleware.verifyToken, profileRoutes)
+router.use('/notification', authMiddleware.verifyToken, require('./notification.route'));
 router.use('/upload', authMiddleware.verifyToken, uploadRoutes)
 router.use('/card', require('../../controllers/admin/card.controller').authenticate, authMiddleware.verifyToken, require('./card.route'))
 

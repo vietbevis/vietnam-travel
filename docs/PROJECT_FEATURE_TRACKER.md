@@ -2,6 +2,20 @@
 
 **Checkpoint G3/G3.1 từ mốc G2 `2e1e450` · G2 manual PASS 6/6, G2.1 manual PASS 2/2 · G3 manual PASS 3/3 · G3.1 manual PASS 2/2 · 28/11/2026**
 
+**G4 · Chủ dự án nghiệm thu PASS 6/6 nhóm đã bàn giao, gồm đổi email G4.6.** Checkpoint trước G4 là `08932ce`. G4.1 FIX chờ nghiệm thu riêng. Ngày30/11/2026, chủ dự án bỏ chức năng khách tự sửa họ tên, ngày sinh và ảnh chân dung chip: **REMOVED_BY_OWNER**, không còn BLOCKED hoặc backlog. Khách cần cập nhật phải liên hệ Admin. [Báo cáo G4](G4_REPORT.md) · [Báo cáo G4.1 FIX](G4_1_FIX_REPORT.md)
+
+**G5 · Đã được duyệt và triển khai đủ10 nhóm, chờ chủ dự án nghiệm thu.** Liên hệ, cấu hình, account/Role/profile/Auth, quyền và N01 có backend/DB/UI thật trên fixture; không chuyển thành DONE V3 chỉ từ kết quả tự động. Chưa commit/push hoặc G6. [Báo cáo G5](G5_REPORT.md) · [Guide nghiệm thu](MANUAL_TEST_GUIDE.md#g5--nghiệm-thu-10-nhóm-admin-và-thông-báo).
+
+**G5 bổ sung30/11:** Website lưu 5 URL Facebook/YouTube/Zalo/TikTok/Instagram và thông tin nhận chuyển khoản/QR; Client hiển thị theo cài đặt, đơn bank có mã/nội dung/số tiền và vẫn unpaid. MoMo **REMOVED_BY_OWNER**, bỏ luồng tạo mới, giữ tra cứu lịch sử; không đưa vào G6. [Báo cáo và bằng chứng](G5_REPORT.md#bổ-sung-mạng-xã-hội-và-chuyển-khoản--30112026). Không tăng số ID/DONE V3 chỉ từ lượt kiểm tự động này.
+
+| Mục | Trạng thái | Phạm vi |
+|---|---|---|
+| FIX-01–04 · CARD-02/06/13, MEM-06 | IMPLEMENTED, TESTED | Lọc và tra cứu với thành phần G2, phân trang danh sách, ba bảng chi tiết độc lập và lịch sử ví theo chủ đã xác thực. MEM-06 giữ PARTIAL ở phạm vi nghiệp vụ đã nêu. |
+| FIX-05–08 · Phần tự sửa định danh chip | REMOVED_BY_OWNER | Chủ dự án rút tự sửa họ tên/ngày sinh/ảnh chân dung chip và phần mở rộng chứng cứ ghi phục vụ chúng. Thông tin này chỉ đọc ở Client, cập nhật qua Admin. Giữ liên hệ, ảnh web, đổi email và guard thẻ hiện hữu. |
+| FIX-09 · Tương thích thẻ v1 | TESTED trên fixture | Hồ sơ tự phục vụ trên v1 từ chối họ tên, ngày sinh và ảnh chip. Bằng chứng hồi quy ghi trong báo cáo FIX. |
+| FIX-10 · CARD-12 | IMPLEMENTED, TESTED | Quét theo chuyến, tra cứu riêng, bảng toàn chiều rộng và chọn đúng tập vé trên chip. Giữ guard đối soát, hủy và hoàn. |
+| G6.5 · Hỗ trợ khách hàng | PLANNED | Chat Socket.IO, gọi thoại LiveKit, lịch sử, phân công nhân viên, tệp đính kèm, thông báo và phân quyền. [Lộ trình](PROJECT_COMPLETION_PLAN.md#g65--hỗ-trợ-khách-hàng) |
+
 Mỗi ID đại diện một chức năng nghiệm thu. Một dòng có thể bao gồm nhiều route cùng nghiệp vụ. Mỗi chức năng có một trạng thái. **DONE** cần đủ tiêu chí V3, gồm bằng chứng đúng lớp cho backend, UI, quyền, lỗi và bảo toàn dữ liệu. **PARTIAL** còn phần nghiệp vụ/UX chưa đủ. **BROKEN** có sai lệch được xác nhận qua mã nguồn hoặc runtime. **UI_ONLY** có giao diện chưa có nghiệp vụ. **MISSING** chưa có luồng. **NEEDS_TEST** hiện có code và có thể đã có bằng chứng một phần, còn thiếu bằng chứng để nghiệm thu. **BLOCKED** có điều kiện chặn toàn bộ nghiệm thu. **OUT_OF_SCOPE** và đề xuất chưa duyệt đứng ngoài mẫu số.
 
 Tiến độ = số dòng DONE / số dòng trong phạm vi. Chưa hoàn thành = tổng − DONE. Kết quả suite ghi riêng trong [báo cáo test](PROJECT_TEST_REPORT.md). Ví dụ, phép kiểm simulator không xác nhận UI hoặc phần cứng. Số dòng tại đây là đơn vị đo đề xuất cho lần duyệt kế hoạch, không phải số route hoặc số test.
@@ -10,7 +24,7 @@ Tiến độ = số dòng DONE / số dòng trong phạm vi. Chưa hoàn thành 
 
 **FIXED_TESTED** ghi bản sửa có bằng chứng kiểm thử. Việc chấp nhận bản sửa và tiêu chí DONE V3 được theo dõi riêng.
 
-## Hiện trạng sau triển khai G3 · 66 ID
+## Hiện trạng sau triển khai G5 · 66 ID
 
 G1.7 bổ sung phạm vi đã duyệt gồm BUG-G1-001–027, rà UI toàn website và N03 Simulator Console. G1.8, G1.9 và phần rà checkbox đã được chủ dự án xác nhận. Bảng 66 ID giữ tiêu chí DONE V3. G2 cập nhật ADM-02–13 theo bằng chứng tại [báo cáo G2](G2_REPORT.md). [Báo cáo G1.7](G1_7_REPORT.md#27-hạng-mục)
 
@@ -27,7 +41,7 @@ Chủ dự án nghiệm thu 4/4 nhóm G1.9. Phần mở rộng định danh/emai
 
 | DONE | FIXED_TESTED | PARTIAL | BROKEN | UI_ONLY | MISSING | NEEDS_TEST | BLOCKED |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 0 | 4 | 22 | 0 | 1 | 1 | 38 | 0 |
+| 0 | 4 | 17 | 0 | 0 | 1 | 44 | 0 |
 
 | ID | Trạng thái | Ưu tiên | Chức năng | Bằng chứng theo chức năng hoặc điều kiện còn lại |
 |---|---|---|---|---|
@@ -46,15 +60,15 @@ Chủ dự án nghiệm thu 4/4 nhóm G1.9. Phần mở rộng định danh/emai
 | ADM-13 | NEEDS_TEST | P1 | Thùng rác đơn | List, restore nguyên tử, đối chiếu payment/kho/vé/refund. Bản ghi phục hồi chỉ tra cứu trong Admin. Thuộc nhóm G2 đã nghiệm thu. |
 | ADM-14 | FIXED_TESTED | P1 | Danh sách khách | DB phân trang trên 200 người, lọc thẻ/hạng, tìm và giữ query. Chức năng đã nghiệm thu. |
 | ADM-15 | FIXED_TESTED | P2 | Chi tiết khách | Chủ dự án đã nghiệm thu chức năng hồ sơ/lịch sử, phân quyền và giao diện G31-02. |
-| ACC-01 | NEEDS_TEST | P1 | Đăng nhập mật khẩu và đăng xuất | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
-| ACC-02 | PARTIAL | P1 | Đăng ký và chờ kích hoạt | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
-| ACC-03 | NEEDS_TEST | P0 | Quên mật khẩu, OTP, reset | Integration OTP reset-only/quota/phiên PASS. Mock SMTP trả OTP. Chờ G1-A06. |
-| ACC-04 | NEEDS_TEST | P0 | Sửa hồ sơ cá nhân | Unit allowlist và email chỉ đọc PASS. Chờ G1-A02. |
-| ACC-05 | NEEDS_TEST | P0 | Đổi mật khẩu | Unit mật khẩu hiện tại/xác nhận/phiên PASS. Chờ G1-A02. |
-| ACC-06 | PARTIAL | P1 | Đăng ký nhận tin và quản lý liên hệ | HTTP guard liên hệ. Luồng danh sách và thao tác còn G5. |
-| ACC-07 | PARTIAL | P0 | Menu cài đặt và thông tin website | Integration guard xem/sửa Website và menu fixture PASS. Chờ G1-A03. |
-| ACC-08 | PARTIAL | P0 | Danh sách, tạo, sửa tài khoản Admin | Integration quyền, thu hồi phiên, quản trị viên cuối PASS. Chờ G1-A03. |
-| ACC-09 | PARTIAL | P0 | Danh sách, tạo, sửa Role | Integration Role, ánh xạ fixture và chế độ strict PASS. Ánh xạ demo cần duyệt riêng. |
+| ACC-01 | NEEDS_TEST | P1 | Đăng nhập mật khẩu và đăng xuất | G5 canonical/legacy ambiguity, staged/card-bound/session guards và đóng socket logout; owner retest G5-07/08. |
+| ACC-02 | NEEDS_TEST | P1 | Đăng ký và chờ kích hoạt | G5 initial-only, shared canonical email lock/race, inactive/pending denial; chờ owner G5-07. |
+| ACC-03 | NEEDS_TEST | P0 | Quên mật khẩu, OTP, reset | G5 giữ reset-only/quota/TTL/one-time/sessionVersion/cardRequired, SMTP mock; chờ G5-07. |
+| ACC-04 | NEEDS_TEST | P0 | Sửa hồ sơ cá nhân | G5 allowlist/avatar/header, điện thoại tùy chọn, metadata thẻ riêng projection hẹp; chờ G5-06. |
+| ACC-05 | NEEDS_TEST | P0 | Đổi mật khẩu | G5 mật khẩu cũ/xác nhận, thu hồi HTTP/socket phiên cũ; chờ G5-06/07. |
+| ACC-06 | NEEDS_TEST | P1 | Đăng ký nhận tin và quản lý liên hệ | G5 canonical/duplicate race/restore soft-deleted; tìm/lọc/paging, single/bulk all-or-nothing, browser DB; chờ G5-01. |
+| ACC-07 | NEEDS_TEST | P0 | Menu cài đặt và thông tin website | G5 loader Admin/Auth/Client, sáu trường, ảnh provider mock và safe empty settings; chờ G5-02. |
+| ACC-08 | NEEDS_TEST | P0 | Danh sách, tạo, sửa, xóa tài khoản Admin | G5 filter/card metadata/status/delete, actor/session/card/last-manager guards, issuance/delete race; chờ G5-03/05. |
+| ACC-09 | NEEDS_TEST | P0 | Danh sách, tạo, sửa, xóa Role | G5 count/tìm/paging, block in-use/shared-role lock, chống vượt quyền; chờ G5-04/05. Ánh xạ demo cần duyệt riêng. |
 | ACC-10 | PARTIAL | P0 | Upload ảnh Admin | Unit giới hạn/dạng ảnh, guard trước upload PASS. Provider thật chưa chạy. |
 | ACC-11 | NEEDS_TEST | P2 | Sidebar, header, 404 và quyền bị từ chối | HTTP 404/401 và Chromium sidebar/CTA PASS. Chờ G1-UI. |
 | WEB-01 | PARTIAL | P1 | Trang chủ, menu, footer và newsletter | Chromium menu mobile và một lần tải script PASS. Liên kết tĩnh/coupon còn G6. |
@@ -68,34 +82,34 @@ Chủ dự án nghiệm thu 4/4 nhóm G1.9. Phần mở rộng định danh/emai
 | WEB-09 | NEEDS_TEST | P0 | ZaloPay thanh toán đơn | Integration chữ ký/số tiền/idempotency, Chromium quay về từ ZaloPay mock PASS. Sandbox thật chưa chạy. |
 | WEB-10 | NEEDS_TEST | P0 | Thanh toán bằng ví | Integration thanh toán/receipt ví và sở hữu PASS. Chờ ca thẻ tay. |
 | WEB-11 | NEEDS_TEST | P1 | Trang đang xử lý thanh toán | Integration processing, Chromium trang trung gian thành viên sau VNPay mock PASS. |
-| CARD-01 | NEEDS_TEST | P1 | Sidebar và điều hướng cấp lại | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
-| CARD-02 | PARTIAL | P1 | Danh sách thẻ | Chromium CTA theo quyền PASS. Chờ ca UI đầy đủ. |
-| CARD-03 | PARTIAL | P1 | Phát hành khách mới, khách cũ và nhân viên | Chromium phát hành một thẻ khách trên jCardSim PASS. Các biến thể khác chờ nghiệm thu. |
+| CARD-01 | NEEDS_TEST | P1 | Sidebar và điều hướng cấp lại | Chromium kiểm một mục active ở list/detail/check-in/log và giữ query khi về danh sách. Chờ chủ dự án nghiệm thu điều hướng. |
+| CARD-02 | PARTIAL | P1 | Danh sách thẻ | Chromium fixture 202 thẻ, dùng bộ lọc G2, lọc tên không dấu, nhảy trang 20/41, quyền và Back/F5. PIN chip chưa xác định khi thiếu nguồn. |
+| CARD-03 | PARTIAL | P1 | Phát hành khách mới, khách cũ và nhân viên | Chromium phát hành ba loại chủ thẻ qua jCardSim. MongoDB kiểm chuẩn hóa, địa chỉ trùng, commit ảnh và tra cứu finish. Xác minh trên thẻ vật lý và mất toàn bộ phản hồi APDU còn mở. |
 | CARD-04 | NEEDS_TEST | P0 | Đăng nhập thẻ nhân viên và đăng nhập lại | Integration auth/step-up, Agent simulator PASS. Chờ ca tay. |
 | CARD-05 | NEEDS_TEST | P0 | Step-up và ký thao tác Admin | Integration step-up/ký PASS. Chờ ca tay. |
-| CARD-06 | PARTIAL | P1 | Chi tiết thẻ, giao dịch, log và pending | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
-| CARD-07 | NEEDS_TEST | P0 | Hồ sơ và ảnh từ Admin | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
-| CARD-08 | NEEDS_TEST | P0 | Khóa, mở khóa, thu hồi | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
-| CARD-09 | NEEDS_TEST | P0 | Reset PIN Admin | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
+| CARD-06 | PARTIAL | P1 | Chi tiết thẻ, giao dịch, log và pending | Ba bảng giữ page/size độc lập và query về danh sách. Kiểm Chromium và MongoDB. Quan sát PIN và hiệu năng dữ liệu lớn còn mở. |
+| CARD-07 | NEEDS_TEST | P0 | Hồ sơ và ảnh từ Admin | Chromium/jCardSim ghi và đọc lại ảnh JPEG cùng hồ sơ, đối chiếu MongoDB. Chờ nghiệm thu tay. |
+| CARD-08 | NEEDS_TEST | P0 | Khóa, mở khóa, thu hồi | MongoDB kiểm trạng thái/rollback, phiên cũ và chốt chặn check-in còn đối soát khi thu hồi. Chờ nghiệm thu tay. |
+| CARD-09 | NEEDS_TEST | P0 | Reset PIN Admin | Chromium/jCardSim thử sai năm lần, reset qua phiên nhân viên và đổi lại PIN. Số dư, ảnh và vé trước/sau khớp. Chờ nghiệm thu tay. |
 | CARD-10 | NEEDS_TEST | P0 | Nạp tiền mặt tại quầy | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
-| CARD-11 | NEEDS_TEST | P0 | Cấp lại thẻ | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
-| CARD-12 | PARTIAL | P1 | Trang check-in và quét thẻ | Integration check-in, vé và hủy đơn ví PASS. UI còn nghiệm thu. |
-| CARD-13 | PARTIAL | P2 | Nhật ký Smart Card | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
+| CARD-11 | NEEDS_TEST | P0 | Cấp lại thẻ | Integration kiểm chuyển nghĩa vụ/vé, tránh hai thẻ hiện hành và chặn kết quả ký còn mơ hồ. Fixture có ca cấp lại cho chủ dự án kiểm. |
+| CARD-12 | PARTIAL | P1 | Trang check-in và quét thẻ | Tách quét theo chuyến và tra cứu toàn chiều rộng. Chromium + jCardSim kiểm ba đơn cùng thẻ, chọn một hoặc tất cả, mất xác nhận và giữ đối soát. G4.1 FIX chờ nghiệm thu tay. |
+| CARD-13 | PARTIAL | P2 | Nhật ký Smart Card | Lọc tự áp dụng, tìm mã, ô chọn trang theo G2 và chi tiết chỉ đọc theo allowlist. Chromium kiểm 26 kết quả theo quyền riêng. Dữ liệu tác nhân legacy còn thiếu. |
 | CARD-14 | NEEDS_TEST | P0 | CLI khôi phục Admin | Integration CLI dry run, audit rollback và phiên bản phiên PASS. Chờ chủ dự án nghiệm thu quy trình vận hành. |
-| CARD-15 | PARTIAL | P0 | Hủy đơn ví và hoàn tiền | G3 hiển thị nghĩa vụ, đã hoàn tất và chờ đối soát. Integration hoàn ví, kho, vé, receipt và CAS PASS. Chờ ca tay. |
+| CARD-15 | PARTIAL | P0 | Hủy đơn ví và hoàn tiền | Chi tiết hiển thị gốc/đích của chuỗi và tách giữ hạn mức, chip, hoàn tiền mặt. Chromium kiểm hồi phục, đồng bộ, tiền và kho. Hoàn ngoài ví theo quy trình đối soát. |
 | MEM-01 | NEEDS_TEST | P1 | Đăng nhập và đăng xuất thẻ khách | Integration và Chromium đổi PIN/login ký với jCardSim PASS. Chờ ca tay. |
-| MEM-02 | PARTIAL | P1 | Thẻ của tôi và đọc chip | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
-| MEM-03 | NEEDS_TEST | P1 | Đổi PIN ban đầu/chủ động và khóa PIN | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
-| MEM-04 | NEEDS_TEST | P1 | Sửa hồ sơ khách | Hồ sơ hiện có giữ phạm vi hiện hành. Khách tự sửa định danh và đổi email chuyển sang G4.6 theo BUG-G17-003. |
+| MEM-02 | PARTIAL | P1 | Thẻ của tôi và đọc chip | Chromium/jCardSim kiểm dữ liệu chip, giờ đọc, Agent và xóa quan sát cũ khi sai thẻ hoặc lỗi mạng. PC/SC chưa chạy. |
+| MEM-03 | NEEDS_TEST | P1 | Đổi PIN ban đầu/chủ động và khóa PIN | Chromium/jCardSim kiểm đổi PIN lần đầu, đổi chủ động và năm lần thử sai. Chờ nghiệm thu tay. |
+| MEM-04 | NEEDS_TEST | P1 | Hồ sơ khách và cập nhật thông tin được phép | Đổi email hai OTP, liên hệ chip và ảnh đại diện web giữ nguyên. Tự sửa họ tên/ngày sinh/ảnh chân dung chip REMOVED_BY_OWNER ngày30/11/2026; Client chỉ đọc và liên hệ Admin. ID còn trong66 để nghiệm thu phạm vi được giữ, không tăng DONE. |
 | MEM-05 | NEEDS_TEST | P0 | Nạp online VNPay/ZaloPay | Integration callback nạp và đối soát PASS với provider mock. |
-| MEM-06 | PARTIAL | P1 | Hạng, số dư và lịch sử ví | G3 hiển thị hạng/chi tiêu Customer, số dư server, receipt chip gần nhất và lịch sử ví theo quyền Admin. Các phần Client theo lộ trình. |
+| MEM-06 | PARTIAL | P1 | Hạng, số dư và lịch sử ví | Lịch sử theo chủ thẻ có lọc/trang. Phân biệt số dư hệ thống, chip, giữ hạn mức và khoản cổng đến muộn. Hạng theo chính sách hiện hành. Phần lịch sử đơn G6 còn mở. |
 | MEM-07 | NEEDS_TEST | P0 | Đồng bộ, khôi phục biên nhận và ghi vé | Integration receipt, ghi vé, retry/rollback PASS. Chờ ca tay. |
-| MEM-08 | NEEDS_TEST | P0 | Báo mất và OTP | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
+| MEM-08 | NEEDS_TEST | P0 | Báo mất và OTP | MongoDB mock kiểm hết hạn, dùng một lần, địa chỉ mới sau đổi email và OTP/kênh cũ bị vô hiệu. Chờ nghiệm thu tay. |
 | SYS-01 | NEEDS_TEST | P1 | Agent mô phỏng và đầu đọc thật | Agent jCardSim, Java suite và HTTP bridge PASS. Thiết bị vật lý chưa chạy. |
 | SYS-02 | NEEDS_TEST | P0 | Applet PIN/khóa, ký, hồ sơ, ví, vé | Applet Java suite PASS. Thiết bị vật lý chưa chạy. |
 | SYS-03 | PARTIAL | P0 | Bootstrap, session, guard DB và lỗi Express | Unit/integration guards và HTTP smoke PASS. Chờ kiểm môi trường vận hành. |
 | SYS-04 | PARTIAL | P1 | Vận hành demo, khóa và script quản trị | PowerShell fixture khởi động/dừng đã kiểm. Role live chỉ kiểm kê. |
-| N01 | UI_ONLY | P1 | Thông báo Admin | Có UI. Nghiệp vụ theo quyền người nhận thuộc G5. |
+| N01 | NEEDS_TEST | P1 | Thông báo Admin | G5 persisted outbox/recipient/readAt + Socket.IO/HTTP current permissions, offline/reconnect, source transaction/receipt/watch và browser thật; chờ owner G5-08. |
 | N02 | MISSING | P1 | Lịch sử đơn của khách thẻ | Thuộc G6. G1.6 kiểm quyền xem từng đơn. |
 
 ### Hai hạng mục G2.1
@@ -268,7 +282,7 @@ Tên controller/model/helper viết gọn theo cấu trúc thư mục của repo
 
 | Mã | Hiện trạng | Tiêu chí duyệt |
 |---|---|---|
-| N01 | UI_ONLY · bổ sung chính thức vào G5 ngày 26/11. | Sự kiện đơn mới, thanh toán, báo mất thẻ, hoàn tiền, đối soát. Số chưa đọc, xem, đánh dấu đọc/tất cả và link đúng quyền. Chống trùng khi retry. |
+| N01 | NEEDS_TEST · G5 IMPLEMENTED/TESTED trên fixture, chờ owner. | Sự kiện đơn mới, thanh toán, báo mất thẻ, hoàn tiền pending/receipt và đối soát đã nối nguồn bền. Socket.IO/offline/recipient/readAt/API/UI theo quyền; migration thật/multi-instance/physical/provider thật chưa nghiệm thu. |
 | N02 | MISSING · bổ sung chính thức vào G6 ngày 26/11. | Owner từ session thẻ, xem đơn, trạng thái thanh toán/hoàn tiền/vé. Giữ đơn cũ chưa xác minh ở trạng thái hiện tại. |
 | N03 · Console hiện có | ACCEPTED_AS_IS · Console riêng và Agent khóa trong một lô APDU. | Đổi slot khi giao dịch đã kết thúc. |
 | N03 · Khóa giữa các lô APDU | REMOVED_BY_OWNER | Rời phạm vi, không sang G4. |

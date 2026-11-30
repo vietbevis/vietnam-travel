@@ -1,9 +1,12 @@
 doctype html
+- var settingWebsiteInfo = (typeof settingWebsiteInfo !== 'undefined' && settingWebsiteInfo) || {}
 html
   head
     meta(charset="UTF-8")
     meta(name="viewport", content="width=device-width, initial-scale=1.0")
-    title #{pageTitle}
+    title= [pageTitle, settingWebsiteInfo.websiteName].filter(Boolean).join(' | ')
+    if settingWebsiteInfo.favicon
+      link(rel="icon" href=settingWebsiteInfo.favicon)
     link(rel="stylesheet", href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css")
     link(rel="stylesheet", href="https://unpkg.com/filepond@^4/dist/filepond.css")
     link(rel="stylesheet", href="https://unpkg.com/filepond-plugin-image-preview/dist/filepond-plugin-image-preview.css")
@@ -14,6 +17,8 @@ html
     link(rel="stylesheet", href="/admin/assets/css/style.css")
     link(rel="stylesheet", href="/admin/assets/css/card-admin.css")
     link(rel="stylesheet", href="/admin/assets/css/form.css")
+    link(rel="stylesheet", href="/admin/assets/css/website-brand.css")
+    link(rel="stylesheet", href="/admin/assets/css/admin-notifications.css")
     script.
       const pathAdmin = "#{pathAdmin}";
   body
@@ -53,3 +58,8 @@ html
     script(src="/admin/assets/js/admin-form.js")
     block editor
     script(src="/admin/assets/js/script.js")
+    script(src="/assets/js/list-pagination.js" defer)
+    - const loadNotificationClient = typeof notificationEnabled === 'boolean' ? notificationEnabled : permissions.includes('order-view') || permissions.includes('card-view')
+    if loadNotificationClient
+      script(src="/socket.io/socket.io.js" defer)
+      script(src="/admin/assets/js/admin-notifications.js" defer)

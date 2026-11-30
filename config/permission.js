@@ -95,7 +95,10 @@ function usesLegacyPermissionFallback(permissions) {
 // Quyền mới phải được gán tường minh. Giữ nguyên tập quyền kích hoạt fallback G1.
 module.exports.permissionList.push(
   ...delegatedAdminPermissions,
-  { label: 'Xem hồ sơ khách hàng', value: 'customer-view' }
+  { label: 'Xem hồ sơ khách hàng', value: 'customer-view' },
+  { label: 'Xóa liên hệ', value: 'contact-delete' },
+  { label: 'Xóa tài khoản quản trị', value: 'account-admin-delete' },
+  { label: 'Xóa nhóm quyền', value: 'role-delete' }
 );
 module.exports.customerListPermissions = ['customer-view', 'card-view', 'card-issue'];
 module.exports.hasPermission = (permissions, value) => Array.isArray(permissions) && (

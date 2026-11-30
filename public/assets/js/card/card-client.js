@@ -170,6 +170,13 @@
       if (![0, 1, 2].includes(bytes[16]) || !Object.values(S.STATE).includes(bytes[17]) || bytes[18] > 1 || bytes[19] > 5 || bytes[20] !== 1) throw fail('CARD_RESPONSE');
       return { cardId: S.toHex(bytes.subarray(0, 16)), cardType: bytes[16], state: bytes[17], mustChangePin: bytes[18] === 1, triesRemaining: bytes[19], version: bytes[20] };
     }
+    async function assertCard(expectedCardId) {
+      const info = await publicInfo();
+      if (!hex(expectedCardId, 16) || info.cardId !== expectedCardId.toUpperCase()) {
+        throw new Error('Đang cắm thẻ khác. Hãy quét lại đúng thẻ.');
+      }
+      return info;
+    }
     async function challenge() { return S.toHex(exact(await cmd(S.INS.GET_CHALLENGE, 0, 0), 16)); }
     async function execute(apdu, confirmUrl, body, credentials, retryConfirmation = false) {
       const [raw] = await transmit([apdu]);
@@ -213,13 +220,19 @@
       }),
       transmit: apdus => serial(() => transmit(apdus)),
       cmd: (ins, p1, p2, bytes) => serial(() => cmd(ins, p1, p2, bytes)),
+      assertCard: expectedCardId => serial(() => assertCard(expectedCardId)),
       openSession: (settings = {}) => serial(async () => {
         clearPhoto();
         const base = settings.syncBase === undefined ? '/card-api/sync' : settings.syncBase;
         serverUrl(base + '/next'); serverUrl(base + '/confirm'); serverUrl(base + '/receipt');
-        const [selected] = await transmit(['00A4040008' + S.AID_HEX + '00']);
-        if (selected.sw !== '9000') throw new CardError(selected.sw);
-        let info = await publicInfo();
+        let info;
+        if (settings.resumeSelected) {
+          info = await assertCard(settings.expectedCardId);
+        } else {
+          const [selected] = await transmit(['00A4040008' + S.AID_HEX + '00']);
+          if (selected.sw !== '9000') throw new CardError(selected.sw);
+          info = await publicInfo();
+        }
         // Guard thao tác admin chỉ đọc danh tính; chưa đồng bộ tiền trước khi kiểm quyền/Step-up.
         if (settings.sync === false) {
           if (settings.expectedCardId !== undefined && (!hex(settings.expectedCardId, 16) || info.cardId !== settings.expectedCardId.toUpperCase())) throw new Error('Đang cắm thẻ khác. Hãy cắm đúng thẻ đang xem trước khi đồng bộ.');
@@ -273,9 +286,7 @@
       runSignedOp: ({ signUrl, confirmUrl, opId, expectedCardId, retryConfirmation }) => serial(async () => {
         serverUrl(signUrl); serverUrl(confirmUrl);
         if (!hex(opId, 12)) throw fail('INVALID_OP_ID');
-        if (expectedCardId && (await publicInfo()).cardId !== expectedCardId.toUpperCase()) {
-          throw new Error('Đang cắm thẻ khác. Hãy quét lại đúng thẻ.');
-        }
+        if (expectedCardId) await assertCard(expectedCardId);
         const signed = await server(signUrl, { opId, challenge: await challenge() });
         if (!validApdu(signed.apdu)) throw fail('INVALID_APDU');
         return execute(signed.apdu, confirmUrl, { opId }, undefined, retryConfirmation);
@@ -321,11 +332,11 @@
         }
         return result;
       }),
-      authenticate: ({ challengeUrl, verifyUrl, body = {} }) => serial(async () => {
+      authenticate: ({ challengeUrl, verifyUrl, body = {}, challengeBody = {} }) => serial(async () => {
         serverUrl(challengeUrl); serverUrl(verifyUrl);
-        if (!object(body)) throw fail('INVALID_BODY');
+        if (!object(body) || !object(challengeBody)) throw fail('INVALID_BODY');
         const info = await publicInfo();
-        const result = await server(challengeUrl, {});
+        const result = await server(challengeUrl, challengeBody);
         if (!hex(result.nonce, 16)) throw fail('SERVER_RESPONSE');
         const auth = exact(await cmd(S.INS.AUTHENTICATE, 0, 0, S.fromHex(result.nonce)), 132);
         return server(verifyUrl, { ...body, cardId: info.cardId, nonce: result.nonce, counter: u32(auth, 0), signature: S.toHex(auth.subarray(4)) });

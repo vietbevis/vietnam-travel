@@ -42,6 +42,24 @@ function browserFixture(client){
   return{window,document,status,account,balance,node,nodes,listeners,mount(){vm.runInNewContext(fs.readFileSync('public/assets/js/card-customer.js','utf8'),{window,AbortController,setTimeout,clearTimeout,TypeError,console});}};
 }
 function fixture(extra={}){const calls=[];return{calls,client:{openSession:async opts=>{calls.push(['open',opts]);return{cardId:id,cardType:1,state:2,mustChangePin:false};},askPin:async()=> '582046',verifyPin:async pin=>calls.push(['verify',pin]),authenticate:async args=>{calls.push(['auth',args]);return{code:'success'};},readProfile:async()=>({fullName:'Khách',dob:'19900102'}),readPhotoUrl:async()=> 'blob:fixture',readBalance:async()=>({balance:700000,counter:1}),readTxLog:async()=>[{type:1,amount:700000}],readTickets:async()=>[{orderCode:'ORDER'}],changePin:async(...args)=>calls.push(['change',...args]),...extra}};}
+test('a failed chip read clears the previous private observation before probing again', async () => {
+  const f = fixture({ openSession: async () => { throw new TypeError('offline'); } });
+  const browser = browserFixture(f.client);
+  const read = browser.node('[data-card-read]');
+  const selectors = ['[data-card-profile-read]', '[data-card-log]', '[data-card-tickets]'];
+  for (const selector of selectors) browser.nodes[selector].textContent = 'previous chip observation';
+  browser.nodes['[data-card-balance]'].textContent = '700.000 đ';
+  browser.nodes['[data-card-photo]'].src = 'blob:previous';
+  browser.mount();
+  await read.handlers.click();
+  for (const selector of selectors) assert.equal(browser.nodes[selector].textContent, '');
+  assert.match(browser.nodes['[data-card-balance]'].textContent, /Chưa đọc/);
+  assert.equal(browser.nodes['[data-card-photo]'].src, undefined);
+  assert.equal(browser.nodes['[data-card-photo]'].hidden, true);
+  assert.equal(browser.nodes['[data-card-mismatch]'].hidden, true);
+  assert.equal(browser.account.dataset.serverBalance, '700000');
+  assert.match(browser.status.textContent, /Card Agent/);
+});
 // Catches initial PIN bypass and authenticating before user confirms a strong new PIN.
 test('first login requires old PIN strong matching new PIN then authenticates and synchronizes with cookie',async()=>{assert.equal(typeof UI.loginFlow,'function');const f=fixture({openSession:async opts=>{f.calls.push(['open',opts]);return{cardId:id,cardType:1,state:2,mustChangePin:true};}});const pins=['582046','790248','790248','790248'];f.client.askPin=async()=>pins.shift();await UI.loginFlow({client:f.client});assert.deepEqual(f.calls.filter(x=>x[0]==='change'),[['change','582046','790248','19900102']]);assert.ok(f.calls.findIndex(x=>x[0]==='change')<f.calls.findIndex(x=>x[0]==='auth'));assert.deepEqual(f.calls.at(-1),['open',{expectedCardId:id}]);});
 test('weak mismatch wrong old PIN staff blank and locked card stop before authentication',async()=>{assert.equal(typeof UI.loginFlow,'function');for(const mode of ['weak','mismatch','wrong','staff','blank','locked']){const f=fixture({openSession:async()=>({cardId:id,cardType:mode==='staff'?2:mode==='blank'?0:1,state:mode==='locked'?3:mode==='blank'?0:2,mustChangePin:true})});let pins=mode==='weak'?['582046','123456','123456']:['582046','790248','790249'];f.client.askPin=async()=>pins.shift();if(mode==='wrong')f.client.verifyPin=async()=>{throw new Error('PIN sai');};await assert.rejects(UI.loginFlow({client:f.client}),mode);assert.equal(f.calls.some(x=>x[0]==='auth'),false,mode);}});
