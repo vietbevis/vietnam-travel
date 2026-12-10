@@ -5,6 +5,7 @@ mongoose.plugin(slug);
 const schema = new mongoose.Schema(
   {
     name: String,
+    semanticKey: { type: String, enum: ['', 'domestic', 'foreign'], default: '' },
     parent: String,
     position: Number,
     status: String,

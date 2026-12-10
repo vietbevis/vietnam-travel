@@ -30,6 +30,7 @@ test('checkout writes a server-priced snapshot from validated booking fields wit
   t.mock.method(Tour, 'exists', async () => true);
   t.mock.method(Tour, 'findOneAndUpdate', async () => ({ name: 'Fixture', locations: [locationFrom], departureDate, priceNewAdult: 50000, priceNewChildren: 25000, priceNewBaby: 0 }));
   t.mock.method(City, 'exists', () => ({ session: async () => true }));
+  t.mock.method(City, 'findById', () => ({ select() { return this; }, session() { return this; }, lean: async () => ({ name: 'Fixture city' }) }));
   const save = t.mock.method(Order.prototype, 'save', async function () {
     assert.equal(this.items[0].locationFrom, locationFrom);
     assert.equal(this.items[0].departureDate.toISOString(), departureDate.toISOString());

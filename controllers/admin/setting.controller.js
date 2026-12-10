@@ -534,3 +534,87 @@ module.exports.roleDelete = async (req, res) => {
   req.flash('success', 'Xóa nhóm quyền thành công!');
   return res.json({ code: 'success' });
 };
+
+// Trash is a separate read capability. Restore never accepts state/password/role
+// from the submitted body and must authorize every selected document first.
+module.exports.accountAdminTrash = async (req, res) => {
+  const filter = { deleted: true };
+  const filters = { keyword: textQuery(req.query.keyword) };
+  if (filters.keyword) filter.$or = ['fullName', 'email', 'phone'].map(key => ({ [key]: literal(filters.keyword) }));
+  const pagination = paginate(req.query, await AccountAdmin.countDocuments(filter));
+  const accountAdminList = await AccountAdmin.find(filter).select('-password').sort({ deletedAt: -1, _id: -1 }).skip(pagination.skip).limit(pagination.limit);
+  // Deleted Role permissions still define the target's delegation boundary.
+  const roles = await Role.find({ _id: { $in: accountAdminList.map(row => row.role).filter(isId) } }).select('name permissions').lean();
+  const byId = new Map(roles.map(role => [String(role._id), role]));
+  for (const item of accountAdminList) {
+    const role = byId.get(item.role?.toLowerCase());
+    item.roleName = role?.name || 'Chưa có nhóm quyền';
+    item.subjectEditable = item.id !== String(req.account.id).toLowerCase() && canManageRole(req.permissions, role?.permissions);
+  }
+  return res.render('admin/pages/setting-account-admin-trash', { pageTitle: 'Thùng rác tài khoản quản trị', accountAdminList, filters, pagination });
+};
+
+module.exports.roleTrash = async (req, res) => {
+  const filter = { deleted: true };
+  const filters = { keyword: textQuery(req.query.keyword) };
+  if (filters.keyword) filter.$or = ['name', 'description'].map(key => ({ [key]: literal(filters.keyword) }));
+  const pagination = paginate(req.query, await Role.countDocuments(filter));
+  const roleList = await Role.find(filter).sort({ deletedAt: -1, _id: -1 }).skip(pagination.skip).limit(pagination.limit);
+  for (const item of roleList) item.subjectEditable = item.id !== req.account.role?.toLowerCase() && canManageRole(req.permissions, item.permissions);
+  return res.render('admin/pages/setting-role-trash', { pageTitle: 'Thùng rác nhóm quyền', roleList, filters, pagination });
+};
+
+function restoreIds(req, bulk) {
+  const ids = bulk ? req.body?.ids : [req.params.id];
+  if (bulk && (req.body?.option !== 'undo' || Object.keys(req.body).some(key => !['option', 'ids'].includes(key)))) return null;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every(isId)) return null;
+  const values = ids.map(id => id.toLowerCase());
+  return new Set(values).size === values.length ? values.sort() : null;
+}
+
+async function restoreAdmin(req, res, kind, bulk) {
+  const ids = restoreIds(req, bulk);
+  if (!ids) return reject(res, 'Danh sách khôi phục không hợp lệ (tối đa 100 mục riêng biệt).');
+  const prefix = kind === 'account' ? 'account-admin' : 'role';
+  const permitted = actor => hasPermission(actor, `${prefix}-trash`) && hasPermission(actor, `${prefix}-restore`);
+  if (!permitted(req.permissions)) return reject(res, 'Cần cả quyền thùng rác và khôi phục.');
+  const message = await transaction(async session => {
+    const actor = await actorAtWrite(req, session);
+    if (!permitted(actor)) return 'Quyền khôi phục đã thay đổi. Vui lòng tải lại trang.';
+    const targets = [];
+    // Validate the complete batch before changing deletion state. Locks are
+    // ordered to serialize against G5 edits, role changes and card issuance.
+    for (const id of ids) {
+      if (kind === 'account') {
+        if (id === String(req.account.id).toLowerCase()) return 'Không được tự khôi phục tài khoản đang đăng nhập.';
+        const target = await lockAccount(id, session);
+        if (!target || target.deleted !== true) return 'Có tài khoản không còn trong thùng rác. Không mục nào được khôi phục.';
+        const role = isId(target.role) ? await lockRole(target.role, session) : null;
+        if (!canManageRole(actor, role?.permissions)) return 'Nhóm quyền của tài khoản vượt phạm vi được quản lý. Không mục nào được khôi phục.';
+        targets.push(id);
+      } else {
+        if (id === req.account.role?.toLowerCase()) return 'Không được tự khôi phục nhóm quyền đang sử dụng.';
+        const role = await lockRole(id, session);
+        if (!role || role.deleted !== true || !canManageRole(actor, role.permissions)) return 'Có nhóm quyền không hợp lệ hoặc vượt phạm vi quản lý. Không mục nào được khôi phục.';
+        if (await AccountAdmin.exists({ role: roleRef(id), deleted: false, status: 'active' }).session(session)) {
+          return 'Nhóm quyền còn tài khoản hoạt động. Hãy tạm dừng hoặc chuyển nhóm của các tài khoản này trước khi khôi phục.';
+        }
+        targets.push(id);
+      }
+    }
+    for (const id of targets) {
+      const update = { $set: { deleted: false, updatedBy: req.account.id }, $unset: { deletedBy: '', deletedAt: '' } };
+      if (kind === 'account') { update.$set.status = 'inactive'; update.$inc = { sessionVersion: 1 }; }
+      const result = await (kind === 'account' ? AccountAdmin : Role).updateOne({ _id: id, deleted: true }, update, { session });
+      // Throw so a partially applied batch rolls back if an invariant fails.
+      if (result.matchedCount !== 1) throw new Error('Trạng thái khôi phục đã thay đổi.');
+    }
+  });
+  if (message) return reject(res, message);
+  req.flash('success', kind === 'account' ? 'Đã khôi phục tài khoản ở trạng thái tạm dừng. Kiểm tra nhóm quyền trước khi kích hoạt.' : 'Khôi phục nhóm quyền thành công!');
+  return res.json({ code: 'success' });
+}
+module.exports.accountAdminRestore = (req, res) => restoreAdmin(req, res, 'account', false);
+module.exports.accountAdminRestoreMulti = (req, res) => restoreAdmin(req, res, 'account', true);
+module.exports.roleRestore = (req, res) => restoreAdmin(req, res, 'role', false);
+module.exports.roleRestoreMulti = (req, res) => restoreAdmin(req, res, 'role', true);

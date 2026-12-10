@@ -201,9 +201,14 @@ module.exports.issue=async(req,res)=>{
       sourceOwner=await (replaceSource.cardType==='customer'?Customer:Account).findOne({_id:replaceSource.ownerId,deleted:false,status:'active'}).select('_id fullName email phone').lean();
       if(!sourceOwner)fail('OWNER_STATE');
     }
-    const [customers,accounts]=await Promise.all([Customer.find({deleted:false,status:'active'}).select('_id fullName email phone').sort({fullName:1}).limit(500).lean(),Account.find({deleted:false,status:'active'}).select('_id fullName email').sort({fullName:1}).limit(500).lean()]);
+    const [customers,accounts]=await Promise.all([Customer.find({deleted:false,status:'active',customerKind:{$ne:'guest'}}).select('_id fullName email phone').sort({fullName:1}).limit(500).lean(),Account.find({deleted:false,status:'active'}).select('_id fullName email').sort({fullName:1}).limit(500).lean()]);
+    const selectedCustomerId=objectId(req.query.customerId)?req.query.customerId.toLowerCase():null;
+    if(selectedCustomerId&&!customers.some(owner=>String(owner._id)===selectedCustomerId)){
+      const selected=await Customer.findOne({_id:selectedCustomerId,deleted:false,status:'active',customerKind:{$ne:'guest'}}).select('_id fullName email phone').lean();
+      if(selected)customers.push(selected);
+    }
     if(sourceOwner){const list=replaceSource.cardType==='customer'?customers:accounts;if(!list.some(owner=>String(owner._id)===replaceSource.ownerId))list.push(sourceOwner);}
-    res.render('admin/pages/card-issue',{pageTitle:'Phát hành thẻ',customers,accounts,replaceSource});
+    res.render('admin/pages/card-issue',{pageTitle:'Phát hành thẻ',customers,accounts,replaceSource,selectedCustomerId});
   }catch(error){
     if(req.query.replaceOf!==undefined&&req.accepts(['html','json'])==='html'&&!error.permissionDenied){
       return res.status(error.status||500).render('admin/pages/card-replacement-resume',{pageTitle:'Tiếp tục cấp lại thẻ',issueError:error.status?error.message:'Không thể mở yêu cầu cấp lại thẻ.'});
@@ -223,8 +228,9 @@ module.exports.issuePrepare=endpoint('prepare',async(req,res,body)=>{
   else if(body.customerId)owner=await Customer.findOne({_id:body.customerId,status:'active',deleted:false}).lean();
   else owner={...body.customer,_id:new mongoose.Types.ObjectId()};
   if(!owner||!owner.email)fail('OWNER_STATE');
+  if(body.ownerType==='customer'&&owner.customerKind==='guest')fail('CUSTOMER_VERIFICATION_REQUIRED',409,'Hồ sơ vãng lai cần xác minh đăng ký thành viên trước khi phát hành thẻ.');
   const newCustomer=body.ownerType==='customer'&&!body.customerId;
-  const matchingEmail=newCustomer?{email:customerEmail.match(owner.email),deleted:{$ne:true}}:null;
+  const matchingEmail=newCustomer?{email:customerEmail.match(owner.email),deleted:{$ne:true},customerKind:{$ne:'guest'}}:null;
   const checkEmail=async session=>{
     if(matchingEmail&&await Customer.exists(matchingEmail).session(session))
       fail('CUSTOMER_EMAIL_EXISTS',409,'Email đã thuộc hồ sơ khách hàng. Hãy chọn khách có sẵn.');
@@ -244,7 +250,7 @@ module.exports.issuePrepare=endpoint('prepare',async(req,res,body)=>{
       const claim=await Request.findOne({requestId,actorId,state:'preparing',expireAt:{$gt:new Date()}}).session(session).lean();
       if(!claim)fail('ISSUE_CLOSED');
       const staff=body.ownerType==='staff'?await lockAccount(ownerId,session):null;
-      if(body.customerId&&!await Customer.exists({_id:ownerId,status:'active',deleted:false}).session(session)||body.ownerType==='staff'&&(!staff||staff.deleted||staff.status!=='active'))fail('OWNER_STATE');
+      if(body.customerId&&!await Customer.findOneAndUpdate({_id:ownerId,status:'active',deleted:false,customerKind:{$ne:'guest'}},{$inc:{__v:1}},{session,new:true})||body.ownerType==='staff'&&(!staff||staff.deleted||staff.status!=='active'))fail('OWNER_STATE');
       const source=await replacement(body,ownerId,session,actorId);
       if(source){const claimed=await Card.updateOne({_id:source._id,__v:source.__v,'replacement.completedAt':{$exists:false}},{$set:{'replacement.targetCardId':cardId},$inc:{__v:1}},{session});if(claimed.modifiedCount!==1)fail('INVALID_REPLACEMENT');}
       if(newCustomer){

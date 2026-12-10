@@ -25,6 +25,10 @@ const schema = Joi.object({
     "any.only": "Trạng thái danh mục không hợp lệ!",
     "string.base": "Trạng thái danh mục không hợp lệ!"
   }),
+  semanticKey: Joi.string().valid('', 'domestic', 'foreign').allow('').messages({
+    'any.only': 'Nhóm hiển thị trang chủ không hợp lệ!',
+    'string.base': 'Nhóm hiển thị trang chủ không hợp lệ!'
+  }),
   // Biểu mẫu cũ gửi chuỗi "null" nếu không có ảnh.
   avatar: Joi.string().valid("", "null").strip().messages({
     "any.only": "Vui lòng chọn tệp ảnh đại diện!",

@@ -1,0 +1,52 @@
+extends ../layouts/default
+include ../mixins/bank-transfer.pug
+
+block main
+  main.card-account
+    .container
+      header.card-page-head
+        h1.card-page-title Đơn #{order.orderCode}
+        a.card-btn.card-btn-outline(href="/order/mine") Đơn hàng của tôi
+      section.card-panel
+        h2.card-panel-title Thông tin đặt tour
+        dl.card-profile
+          each entry in [['Khách hàng',order.fullName],['Điện thoại',order.phone],['Ghi chú',order.note],['Ngày đặt',vietnamDate(order.createdAt)],['Phương thức',paymentMethodLabel(order.paymentMethod)],['Thanh toán',paymentStatusLabel(order.paymentStatus)],['Trạng thái đơn',orderStatusLabel(order.status)],['Tạm tính',money(order.subTotal)],['Giảm giá',money(order.discount || 0)],['Tổng thanh toán',money(order.total)]]
+            div
+              dt= entry[0]
+              dd= entry[1] || 'Chưa cập nhật'
+        if order.walletHoldReleasedAt
+          p.card-alert.card-alert-warning Thời gian giữ chỗ đã hết. Số chỗ đã được trả lại.
+        if order.paymentStatus === 'unpaid' && order.status !== 'cancel'
+          if ['card','vnpay','zalopay'].includes(order.paymentMethod)
+            a.card-btn(href='/order/payment-' + order.paymentMethod + '?orderId=' + order._id) Tiếp tục thanh toán
+          if order.paymentMethod === 'bank'
+            +bankTransfer(settingWebsiteInfo, order)
+      section.card-panel
+        h2.card-panel-title Tour và vé điện tử
+        each item, index in order.items || []
+          article.card-panel
+            h3
+              if item.currentSlug
+                a(href='/tour/detail/' + item.currentSlug)= item.name
+              else
+                = item.name
+            p Khởi hành: #{vietnamDate(item.departureDate, 'DD/MM/YYYY')} · #{item.locationFromName}
+            each entry in [['Adult','Người lớn'],['Children','Trẻ em'],['Baby','Em bé']]
+              p #{entry[1]}: #{item['quantity'+entry[0]] || 0} × #{money(item['priceNew'+entry[0]])}
+            p Vé #{index + 1}: #{ticketStatusLabel(item.ticketStatus || 'none')}
+            if item.checkedInAt
+              p Check-in: #{vietnamDate(item.checkedInAt)}
+        p.card-hint Vé ghi trên thẻ và trạng thái check-in được cập nhật theo biên nhận hiện có. Dùng Thẻ của tôi để đồng bộ vé.
+        a.card-btn.card-btn-outline(href="/account/card") Thẻ của tôi
+      section.card-panel
+        h2.card-panel-title Hoàn tiền
+        if refundInfo
+          p= refundInfo.statusLabel
+          if refundInfo.amount
+            p Số tiền: #{money(refundInfo.amount)}
+          if refundInfo.txRef
+            p Mã giao dịch: #{refundInfo.txRef}
+        else if order.status === 'cancel' && order.paymentStatus === 'paid'
+          p Chưa có dữ liệu xác nhận hoàn tiền. Vui lòng liên hệ nhân viên để kiểm tra.
+        else
+          p Chưa phát sinh yêu cầu hoàn tiền.

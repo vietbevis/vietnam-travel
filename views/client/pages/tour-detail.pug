@@ -4,7 +4,8 @@ include ../mixins/box-breadcrumb.pug
 block main
   - const defaultAdult = tourDetail.stockAdult > 0 ? 1 : 0
   - const validPrice = value => Number.isSafeInteger(value) && value >= 0
-  - const canBook = [tourDetail.priceNewAdult, tourDetail.priceNewChildren, tourDetail.priceNewBaby].every(validPrice)
+  - const unavailableReason = typeof bookingProblem !== 'undefined' ? bookingProblem : null
+  - const canBook = !unavailableReason && [tourDetail.priceNewAdult, tourDetail.priceNewChildren, tourDetail.priceNewBaby].every(validPrice)
   - const showPrice = value => validPrice(value) ? value.toLocaleString("vi-VN") : "Chưa xác định"
   // Breadcrumb
   +box-breadcrumb(breadcrumb)
@@ -148,6 +149,6 @@ block main
                 if canBook
                   span đ
             if !canBook
-              p(role="status") Chuyến đi chưa có đủ thông tin giá để đặt chỗ.
+              p.card-alert.card-alert-warning(role="status")= unavailableReason || 'Chuyến đi chưa có đủ thông tin giá để đặt chỗ.'
             button.inner-button-add-cart(type="button" tour-id=tourDetail.id disabled=!canBook) Thêm Vào Giỏ Hàng
   // End Section 10

@@ -1,0 +1,30 @@
+extends ../layouts/default.pug
+
+block main
+  h1.box-title= pageTitle
+  .section-8
+    if hasCard
+      p Hồ sơ có lịch sử thẻ. Các trường trên chip và email được bảo vệ; hãy dùng quy trình hồ sơ thẻ hoặc xác minh đổi email hiện có.
+    if !editing
+      p Tạo hồ sơ vãng lai để quản lý. Hồ sơ chưa được đăng ký thành viên và không có mật khẩu đăng nhập.
+    form(data-customer-form data-api=`/${pathAdmin}/user/${editing ? 'edit/' + customer._id : 'create'}` data-method=editing?'PATCH':'POST' data-return=`/${pathAdmin}/user/${editing ? 'detail/' + customer._id : 'list'}`)
+      each field in [{name:'fullName',label:'Họ tên',max:60},{name:'email',label:'Email',max:254},{name:'phone',label:'Số điện thoại',max:15},{name:'address',label:'Địa chỉ',max:300},{name:'idNumber',label:'Số giấy tờ',max:20},{name:'emergencyName',label:'Liên hệ khẩn cấp',max:60},{name:'emergencyPhone',label:'Điện thoại khẩn cấp',max:15},{name:'bloodType',label:'Nhóm máu',max:3},{name:'allergies',label:'Dị ứng',max:120}]
+        .inner-group
+          label.inner-label(for='customer-' + field.name)= field.label
+          input(id='customer-' + field.name name=field.name type=field.name==='email'?'email':'text' value=customer[field.name] maxlength=field.max required=field.name==='fullName' readonly=(field.name!=='address' && hasCard)||(field.name==='email' && editing && customer.customerKind!=='guest'))
+      .inner-group
+        label.inner-label(for="customer-dob") Ngày sinh
+        input#customer-dob(name="dob" type="date" value=customer.dob ? new Date(customer.dob).toISOString().slice(0,10) : '' readonly=hasCard)
+      .inner-group
+        label.inner-label(for="customer-gender") Giới tính
+        select#customer-gender(name="gender" disabled=hasCard)
+          option(value="") Chưa cung cấp
+          option(value="male" selected=customer.gender==='male') Nam
+          option(value="female" selected=customer.gender==='female') Nữ
+          option(value="other" selected=customer.gender==='other') Khác
+      .inner-button
+        button(type="submit") Lưu hồ sơ
+      p.form-status(role="status" data-customer-status)
+    .inner-back
+      a(href=`/${pathAdmin}/user/list`) Quay lại danh sách
+  script(src="/admin/assets/js/customer-management.js" defer)

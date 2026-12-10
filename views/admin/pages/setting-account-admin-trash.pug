@@ -1,0 +1,58 @@
+extends ../layouts/default.pug
+include ../mixins/list-pagination.pug
+include ../mixins/admin-list.pug
+
+block main
+  - const canRestore = permissions.includes('account-admin-trash') && permissions.includes('account-admin-restore')
+  - const trashUrl = `/${pathAdmin}/setting/account-admin/trash`
+  h1.box-title Thùng rác tài khoản quản trị
+  p Khôi phục đưa tài khoản về trạng thái tạm dừng. Kiểm tra nhóm quyền hợp lệ trước khi kích hoạt lại; mật khẩu và yêu cầu thẻ nhân viên được giữ nguyên.
+  form(method="get" action=trashUrl data-admin-list data-resource="account")
+    .section-5
+      .inner-wrap
+        if canRestore
+          +listBulk(trashUrl + '/change-multi', [{value:'undo',label:'Khôi phục'}], accountAdminList.filter(item => item.subjectEditable).length)
+        +listSearch('keyword', 'Tìm tên, email, số điện thoại', filters.keyword, pagination.limit)
+        .inner-change-status
+          +listReset(trashUrl)
+        if permissions.includes('account-admin-view')
+          .inner-button-create
+            a(href=`/${pathAdmin}/setting/account-admin/list` data-list-return) Về danh sách
+  .section-6
+    .table-2(tabindex="0" aria-label="Thùng rác tài khoản quản trị")
+      table
+        thead
+          tr
+            if canRestore
+              th.inner-center
+                +listCheckAll('Chọn tất cả tài khoản có thể khôi phục trên trang', accountAdminList.filter(item => item.subjectEditable).length)
+            th Họ tên
+            th Email
+            th Số điện thoại
+            th Nhóm quyền
+            th Ngày xóa
+            if canRestore
+              th Hành động
+        tbody
+          each item in accountAdminList
+            tr
+              if canRestore
+                td.inner-center
+                  if item.subjectEditable
+                    +listCheck(item.id, item.fullName)
+              td= item.fullName
+              td= item.email
+              td= item.phone
+              td= item.roleName
+              td= item.deletedAt ? new Date(item.deletedAt).toLocaleString('vi-VN') : 'Không có dữ liệu'
+              if canRestore
+                td
+                  .inner-buttons
+                    if item.subjectEditable
+                      +listAction(`/${pathAdmin}/setting/account-admin/restore/${item.id}`, 'undo', `Khôi phục ${item.fullName}`, 'fa-solid fa-rotate-left', 'inner-undo')
+                    else
+                      span Ngoài phạm vi quản lý
+          else
+            tr
+              td(colspan=canRestore ? 7 : 5 role="status") Không tìm thấy tài khoản trong thùng rác.
+  +listPagination(pagination, accountAdminList.length, 'Trang thùng rác tài khoản')

@@ -1,0 +1,26 @@
+extends ../layouts/default.pug
+
+block main
+  main.card-account
+    .container
+      header.card-page-head
+        h1.card-page-title Xác minh hồ sơ khách hàng
+        a.card-btn.card-btn-outline(href="/") Trang chủ
+      section.card-panel
+        h2.card-panel-title Đăng ký thành viên
+        p.card-hint Khách đã đặt tour: mở trang này trên trình duyệt đã đặt đơn vãng lai và gửi OTP đến email. Khách nhận lời mời từ nhân viên: nhập mã mời và OTP trong email, rồi xác nhận trực tiếp.
+        form.card-form(data-guest-enrollment data-base="/account/guest-enrollment")
+          .card-field
+            label(for="enrollment-email") Email nhận mã
+            input#enrollment-email(type="email" name="email" maxlength="254" autocomplete="email")
+          button.card-btn.card-btn-outline(type="button" data-send-enrollment) Gửi mã xác minh
+          .card-field
+            label(for="enrollment-invitation") Mã mời từ email (nếu nhân viên gửi lời mời)
+            input#enrollment-invitation(type="text" name="invitation" pattern="[a-f0-9]{64}" maxlength="64" autocomplete="off")
+          .card-field
+            label(for="enrollment-otp") Mã OTP gồm 6 chữ số
+            input#enrollment-otp(type="text" name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code")
+          button.card-btn(type="submit") Xác nhận
+          p.card-hint(role="status" aria-live="polite" data-enrollment-status)
+          output.card-hint(data-enrollment-proof hidden style="overflow-wrap:anywhere")
+  script(src="/assets/js/customer-enrollment.js" defer)

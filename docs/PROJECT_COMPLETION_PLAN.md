@@ -15,7 +15,7 @@ Chủ dự án đã xác nhận chốt G1, gồm 6/6 nhóm G1.8, 4/4 nhóm G1.9 
 | G1.5 | Đã nghiệm thu trong phạm vi G1 | `admin-pagination.helper.js`, `list-pagination.pug`, `category.controller.js`, Admin JS. Áp dụng cho danh mục và giữ các trang còn lại cho G2–G5. |
 | G1.6 | Đã nghiệm thu trong phạm vi G1 | Kiểm kê Role chỉ đọc, ánh xạ và rollback trên fixture, guest cookie, checkout intent 24 giờ, tra đơn khi mất phản hồi. Có script khởi động/dừng fixture riêng và regression mới. |
 
-G5 đã triển khai và kiểm thử thông báo Admin N01 trên fixture, chờ owner acceptance riêng. G6 sẽ triển khai lịch sử đơn của khách đã xác thực bằng thẻ N02 khi được duyệt. Console N03 đã được nghiệm thu ở phạm vi hiện có. N04 giữ nghiệp vụ đối soát hiện tại, mọi quy trình ngoại lệ mới chờ duyệt riêng.
+G5 đã triển khai và kiểm thử thông báo Admin N01 trên fixture, chờ owner acceptance riêng. G6 đã được duyệt ngày30/11/2026 và triển khai N02, chờ owner nghiệm thu theo G6_ACCEPTANCE.md. Console N03 đã được nghiệm thu ở phạm vi hiện có. N04 giữ nghiệp vụ đối soát hiện tại, mọi quy trình ngoại lệ mới chờ duyệt riêng.
 
 Mốc đã duyệt G1.1–G1.5 giữ 869 PASS. G1.6 có kết quả theo suite riêng và hướng dẫn khởi động fixture. Chủ dự án đã xác nhận chốt G1. Giữ mốc ưu tiên các kịch bản Smart Card cho buổi báo cáo 05/12/2026. [Báo cáo G1.6](PROJECT_TEST_REPORT.md#hồi-quy-g16) · [Hướng dẫn nghiệm thu](MANUAL_TEST_GUIDE.md#g16--môi-trường-nghiệm-thu-riêng)
 
@@ -134,7 +134,7 @@ Chủ dự án đã xác nhận 6/6 nhóm G1.8 trong luồng thường. Bằng c
 
 ## G5 · Admin còn lại
 
-**Được chủ dự án duyệt triển khai đủ 10 nhóm ngày30/11/2026. IMPLEMENTED, TESTED trên fixture; lượt mới nhất Node/Mongo774 PASS,0 FAIL,0 SKIP, Pug76/76; chờ nghiệm thu riêng, chưa commit/push hoặc G6.** Mốc ban đầu1.059 PASS gồm297 ca Java giữ làm bằng chứng lịch sử. [Báo cáo](G5_REPORT.md) · [Guide10 nhóm](MANUAL_TEST_GUIDE.md#g5--nghiệm-thu-10-nhóm-admin-và-thông-báo) · [Kiểm kê quyền](G5_PERMISSION_AUDIT.md).
+**Được chủ dự án duyệt triển khai đủ 10 nhóm ngày30/11/2026. IMPLEMENTED, TESTED trên fixture; lượt mới nhất Node/Mongo774 PASS,0 FAIL,0 SKIP, Pug76/76; chờ nghiệm thu riêng, chưa commit/push; G6 được duyệt riêng ngày30/11/2026.** Mốc ban đầu1.059 PASS gồm297 ca Java giữ làm bằng chứng lịch sử. [Báo cáo](G5_REPORT.md) · [Guide10 nhóm](MANUAL_TEST_GUIDE.md#g5--nghiệm-thu-10-nhóm-admin-và-thông-báo) · [Kiểm kê quyền](G5_PERMISSION_AUDIT.md).
 
 - Liên hệ dùng canonical email/lock/unique partial key, tìm/lọc ngày/paging và xóa mềm một/bulk theo quyền explicit. Đăng ký lại khôi phục bản ghi cũ, legacy ambiguity fail closed.
 - Cấu hình dùng chung Admin/Auth/Client. Account/Role/Profile/Auth giữ guard cũ, thêm search/filter/paging/delete, member count, metadata thẻ và khóa Role/Account chống race. Không tự cấp quyền mới qua fallback G1, không bỏ cardRequired hoặc làm mất quản trị viên cuối.
@@ -143,11 +143,15 @@ Chủ dự án đã xác nhận 6/6 nhóm G1.8 trong luồng thường. Bằng c
 - UI dùng mixin/JS/CSS G2. Browser fixture đã có57 routes ×6 viewports và18 nhóm action360/1440; scope provider mock/source synthetic ghi riêng. Full suite và review ghi trong báo cáo test; chủ dự án chưa nghiệm thu G5.
 - Script audit email/index chỉ đọc, không nạp `.env` và chỉ nhận URI tường minh. Demo/Role thật/backfill/migration/physical-card/provider thật NOT_RUN; triển khai dữ liệu thật cần review/duyệt riêng theo gate hiện hữu.
 
-## G6 · Client
+## G6 · Client, khách hàng và khôi phục quản trị
 
-- Thống nhất Home/Category/Search/Detail với rule hiển thị tổ tiên active, ngày/giá/số lượng hợp lệ. Nối trạng thái rỗng, lỗi và trang thật. Giữ Pug, CSS, product mixin.
-- Rà giỏ, tăng/giảm/xóa, autofill, gửi đơn lỗi/retry và điều hướng sau success. Giữ giỏ khi lỗi có thể phục hồi, xác minh trình duyệt sau khi loại nạp lặp script, kiểm từ trang chi tiết đến cổng bằng fixture/mock.
-- Triển khai N02 cho khách đăng nhập bằng thẻ để xem đơn, thanh toán, hoàn tiền và vé thuộc sở hữu. Tái sử dụng scope ownership G1.6. Khôi phục guest ở thiết bị khác chỉ tiếp tục sau khi có kênh liên hệ xác minh.
+**Được chủ dự án duyệt triển khai bảy nhóm ngày30/11/2026. IMPLEMENTED, kiểm thử tự động/fixture, chờ owner acceptance; chưa DONE V3.** [Thiết kế](superpowers/specs/2026-11-30-g6-design.md) · [Plan triển khai](superpowers/plans/2026-11-30-g6.md) · [Báo cáo](G6_REPORT.md) · [Nghiệm thu](G6_ACCEPTANCE.md).
+
+- Home bỏ ID/tên cố định, marker danh mục domestic/foreign cấu hình trong Admin; cần gán marker một lần theo dữ liệu của chủ dự án. Category/Search chung helper/partial, name search, filter/sort/page giữ query.
+- Detail/cart/order kiểm ngày/giá/trạng thái/chỗ, composite tour+điểm đi, cảnh báo thay đổi, giữ item khi lỗi, retry/idempotency và gateway guard hiện hữu. N02 /order/mine dùng ownership từ phiên thẻ, có lọc/page/snapshot/refund/tickets.
+- Guest booking tạo hồ sơ riêng từ signed scope trong transaction, không gộp email/phone chưa xác minh. CRUD/trash/restore, loại/nguồn/tổng đơn/chi tiêu thống kê riêng chi tiêu tính hạng, tabs/profile/issue-card, Dashboard và quyền. Chuyển member sau scope+OTP+proof một lần hoặc invitation không có lịch sử; link lịch sử/vé trong transaction, không cộng lại hạng hoặc chạy lại settlement.
+- Trash/restore account/Role riêng quyền; restore inactive và giữ guard G5, không hard delete. Super Admin local tool đầy đủ registry + hướng dẫn tự tạo account/password, không đổi Smartcard Full, không nới web delegation; demo apply NOT_RUN.
+- Rà lỗi đã phát hiện bằng hồi quy tự động G1–G5 và G6, browser click+persisted Mongo, review độc lập. [Báo cáo test](PROJECT_TEST_REPORT.md) giữ số lượt cuối/giới hạn. Owner chỉ retest phần mới/lỗi sửa. Không reset demo, không commit/push; dừng trước G6.5.
 
 ## G6.5 · Hỗ trợ khách hàng
 

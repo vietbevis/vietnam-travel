@@ -44,7 +44,7 @@ async function limits(email,ip,kind,session,now){
   return bucket(digest('limit',kind,'email',email),kind==='send'?5:20,session,now);
 }
 async function uniqueCustomer(email,session){
-  const rows=await Customer.find({email:customerEmail.match(email),status:'active',deleted:false}).limit(2).session(session).lean();
+  const rows=await Customer.find({email:customerEmail.match(email),customerKind:{$ne:'guest'},status:'active',deleted:false}).limit(2).session(session).lean();
   return rows.length===1?rows[0]:null;
 }
 function input(req,schema){

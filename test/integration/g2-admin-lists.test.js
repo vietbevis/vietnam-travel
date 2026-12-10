@@ -399,7 +399,12 @@ it('inactive ancestor hides linked tours in Client browsing, cart and transactio
     assert.equal((await request(route, { actor: null })).status, 404);
   }
   const cart = { tourId: tour.id, locationFrom: city.id, quantityAdult: 1, quantityChildren: 0, quantityBaby: 0 };
-  assert.deepEqual((await request('/cart/detail', { method: 'POST', actor: null, data: [cart] })).result.cart, []);
+  const pausedCart = (await request('/cart/detail', { method: 'POST', actor: null, data: [cart] })).result.cart;
+  // G6 keeps the customer's selection to explain the unavailable state; booking stays denied.
+  assert.equal(pausedCart.length, 1);
+  assert.equal(pausedCart[0].tourId, cart.tourId);
+  assert.equal(pausedCart[0].available, false);
+  assert.ok(pausedCart[0].notices.length);
   const customer = { _id: new Types.ObjectId().toString() };
   const payload = { fullName: 'G2 Fixture', phone: '0901111111', paymentMethod: 'money', items: [cart] };
   const out = { set() {}, status(code) { this.statusCode = code; return this; }, json(result) { this.result = result; } };

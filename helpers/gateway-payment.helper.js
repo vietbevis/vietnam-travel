@@ -9,6 +9,7 @@ const zalo = require('./zalopay.helper');
 const config = require('./payment-config.helper');
 const notifications = require('./admin-notification.helper');
 const paid = require('./order-payment.helper');
+const demoReset = require('./demo-reset-callback.helper');
 const engine = () => require('./card-op.helper');
 const final = row => !!row.receivedAt;
 
@@ -112,11 +113,13 @@ async function settleTopup(a,state,req) {
   return {state:'failed',duplicate:updated.modifiedCount===0};
 }
 async function settle(a,state,req) {
+  if (await demoReset.isBlocked(Attempt.db,a)) return {duplicate:true,reset:true};
   if (!['paid','failed'].includes(state)) return {state};
   return a.purpose==='order'?settleOrder(a._id,state,req):settleTopup(a,state,req);
 }
 // Các giao dịch tạo trước bản sửa vẫn nhận được IPN/callback đã ký. Không suy đoán số tiền/mã từ browser.
 async function legacy(gateway,reference,amount,appUser,createDate,merchantAppId) {
+  if (await demoReset.isBlocked(Attempt.db,{gateway,reference,appUser})) return null;
   let purpose,target;
   if (gateway==='vnpay') {
     const match=/^([a-fA-F0-9]{24})-\d{13}$/.exec(reference);
@@ -137,6 +140,8 @@ async function vnpIpn(query,req) {
   if (!/^\d{2}$/.test(query.vnp_ResponseCode||'') || !/^\d{2}$/.test(query.vnp_TransactionStatus||'')) return {RspCode:'99',Message:'Invalid status'};
   const scaled=typeof query.vnp_Amount==='string'&&/^[1-9]\d*$/.test(query.vnp_Amount)?Number(query.vnp_Amount):NaN;
   if (!Number.isSafeInteger(scaled)||scaled%100!==0) return {RspCode:'04',Message:'Invalid Amount'};
+  // Only locally reset demo identities are ignored, after the normal signature/merchant checks.
+  if (await demoReset.isBlocked(Attempt.db,{gateway:'vnpay',reference:verified.txnRef})) return {RspCode:'02',Message:'Demo reset: callback ignored'};
   const a = await Attempt.findOne({gateway:'vnpay',reference:verified.txnRef}) || await legacy('vnpay',verified.txnRef,scaled/100,undefined,query.vnp_CreateDate);
   if (!a) return {RspCode:'01',Message:'Order not Found'};
   if (a.amount!==scaled/100) return {RspCode:'04',Message:'Invalid Amount'};
@@ -148,6 +153,7 @@ async function zaloCallback(body,req,expectedPurpose) {
   const verified=zalo.verifyCallback(body);
   if (!verified.valid) return {return_code:-1,return_message:'mac not equal'};
   const d=verified.data;
+  if (await demoReset.isBlocked(Attempt.db,{gateway:'zalopay',reference:d.app_trans_id,appUser:d.app_user})) return {return_code:1,return_message:'demo reset: callback ignored'};
   const known=await Attempt.findOne({gateway:'zalopay',reference:d.app_trans_id});
   // Bộ cũ chỉ xử lý các reference lịch sử đã gắn Merchant, không được nhận target mới qua legacy fallback.
   if(String(d.app_id)!==process.env.ZALOPAY_APPID && (!known || known.merchantAppId!==String(d.app_id)))return {return_code:-1,return_message:'invalid payment'};
@@ -157,6 +163,7 @@ async function zaloCallback(body,req,expectedPurpose) {
   return {return_code:1,return_message:'success'};
 }
 async function reconcile(attempt) {
+  if (await demoReset.isBlocked(Attempt.db,attempt)) return {state:'unknown',reset:true};
   const result = await (attempt.gateway==='vnpay'?vnp:zalo).queryTransaction({reference:attempt.reference,amount:attempt.amount,createDate:attempt.createDate,...(attempt.gateway==='zalopay'?{merchantAppId:attempt.merchantAppId}:{})});
   // Lưu bằng chứng query và lịch thử lại cả khi transaction settlement bị lỗi.
   await Attempt.updateOne({_id:attempt._id},{$set:{lastQueryAt:new Date(),lastQueryState:result.state,nextQueryAt:new Date(Date.now()+300000),...(attempt.gateway==='zalopay'&&result.diagnostics?{lastQueryDetails:result.diagnostics}:{})}});

@@ -4,9 +4,11 @@
 
 **G4 · Chủ dự án nghiệm thu PASS 6/6 nhóm đã bàn giao, gồm đổi email G4.6.** Checkpoint trước G4 là `08932ce`. G4.1 FIX chờ nghiệm thu riêng. Ngày30/11/2026, chủ dự án bỏ chức năng khách tự sửa họ tên, ngày sinh và ảnh chân dung chip: **REMOVED_BY_OWNER**, không còn BLOCKED hoặc backlog. Khách cần cập nhật phải liên hệ Admin. [Báo cáo G4](G4_REPORT.md) · [Báo cáo G4.1 FIX](G4_1_FIX_REPORT.md)
 
-**G5 · Đã được duyệt và triển khai đủ10 nhóm, chờ chủ dự án nghiệm thu.** Liên hệ, cấu hình, account/Role/profile/Auth, quyền và N01 có backend/DB/UI thật trên fixture; không chuyển thành DONE V3 chỉ từ kết quả tự động. Chưa commit/push hoặc G6. [Báo cáo G5](G5_REPORT.md) · [Guide nghiệm thu](MANUAL_TEST_GUIDE.md#g5--nghiệm-thu-10-nhóm-admin-và-thông-báo).
+**G5 · Đã được duyệt và triển khai đủ10 nhóm, chờ chủ dự án nghiệm thu.** Liên hệ, cấu hình, account/Role/profile/Auth, quyền và N01 có backend/DB/UI thật trên fixture; không chuyển thành DONE V3 chỉ từ kết quả tự động. Chưa commit/push; G6 đã được duyệt riêng ngày30/11/2026. [Báo cáo G5](G5_REPORT.md) · [Guide nghiệm thu](MANUAL_TEST_GUIDE.md#g5--nghiệm-thu-10-nhóm-admin-và-thông-báo).
 
 **G5 bổ sung30/11:** Website lưu 5 URL Facebook/YouTube/Zalo/TikTok/Instagram và thông tin nhận chuyển khoản/QR; Client hiển thị theo cài đặt, đơn bank có mã/nội dung/số tiền và vẫn unpaid. MoMo **REMOVED_BY_OWNER**, bỏ luồng tạo mới, giữ tra cứu lịch sử; không đưa vào G6. [Báo cáo và bằng chứng](G5_REPORT.md#bổ-sung-mạng-xã-hội-và-chuyển-khoản--30112026). Không tăng số ID/DONE V3 chỉ từ lượt kiểm tự động này.
+
+**G6 · Được chủ dự án duyệt triển khai ngày30/11/2026; IMPLEMENTED, chờ nghiệm thu riêng.** Home cấu hình danh mục; Category/Search chung bộ lọc/tìm/sort/page; detail/cart giữ dữ liệu và chặn tour không bán được; Đơn hàng của tôi theo phiên thẻ; CRUD khách hàng + guest scope/OTP conversion; trash/restore account/Role; local Super Admin script. [Báo cáo G6](G6_REPORT.md) · [Nghiệm thu mới và lỗi sửa](G6_ACCEPTANCE.md) · [Tạo Super Admin](G6_SUPER_ADMIN.md). Chưa G6.5, chưa commit/push; không tự nâng DONE V3. Kết quả tự động cuối tại [báo cáo test](PROJECT_TEST_REPORT.md).
 
 | Mục | Trạng thái | Phạm vi |
 |---|---|---|
@@ -24,7 +26,20 @@ Tiến độ = số dòng DONE / số dòng trong phạm vi. Chưa hoàn thành 
 
 **FIXED_TESTED** ghi bản sửa có bằng chứng kiểm thử. Việc chấp nhận bản sửa và tiêu chí DONE V3 được theo dõi riêng.
 
-## Hiện trạng sau triển khai G5 · 66 ID
+## G6 · Bằng chứng và trạng thái mới
+
+| Phạm vi | Trạng thái | Tiêu chí nghiệm thu |
+|---|---|---|
+| WEB-01–03 · Home và listing | IMPLEMENTED, TESTED; NEEDS_TEST owner | G6-01/02, marker Home cần chủ dự án cấu hình trong danh mục; native GET giữ query, browser/mobile. |
+| WEB-04–07 · Detail/cart/checkout | FIXED_TESTED; NEEDS_TEST owner | G6-03; ngày/stock/giá/availability, composite key, giữ dữ liệu lỗi, atomic replay và guest hồ sơ. |
+| N02 · Đơn hàng của tôi | IMPLEMENTED, TESTED; NEEDS_TEST owner | G6-04, chặn cross-owner, session thẻ, snapshots/refunds/tickets. |
+| MEM/khách hàng + Dashboard | IMPLEMENTED, TESTED; NEEDS_TEST owner | G6-05/05A/05B; thống kê tách hạng, guest không claim email, verified enrollment, protected card fields. |
+| ACC-08/09 · Trash/restore | IMPLEMENTED, TESTED; NEEDS_TEST owner | G6-06, explicit rights, account inactive, role valid, transaction/locks, no hard delete. |
+| Super Admin local | IMPLEMENTED; unit/mock TESTED, demo apply NOT_RUN | G6-07, đúng demo, nhóm riêng full registry; chủ dự án tự tạo password/account, Smartcard Full giữ nguyên. |
+
+66 ID và mẫu số DONE V3 không tăng chỉ vì bổ sung UI/test G6. Các bảng baseline chi tiết bên dưới giữ dấu vết phát hiện trước G6; bảng G6 và báo cáo G6 là bằng chứng source hiện hành thay thế cho phần được sửa.
+
+## Hiện trạng sau triển khai G6 · 66 ID
 
 G1.7 bổ sung phạm vi đã duyệt gồm BUG-G1-001–027, rà UI toàn website và N03 Simulator Console. G1.8, G1.9 và phần rà checkbox đã được chủ dự án xác nhận. Bảng 66 ID giữ tiêu chí DONE V3. G2 cập nhật ADM-02–13 theo bằng chứng tại [báo cáo G2](G2_REPORT.md). [Báo cáo G1.7](G1_7_REPORT.md#27-hạng-mục)
 
@@ -67,17 +82,17 @@ Chủ dự án nghiệm thu 4/4 nhóm G1.9. Phần mở rộng định danh/emai
 | ACC-05 | NEEDS_TEST | P0 | Đổi mật khẩu | G5 mật khẩu cũ/xác nhận, thu hồi HTTP/socket phiên cũ; chờ G5-06/07. |
 | ACC-06 | NEEDS_TEST | P1 | Đăng ký nhận tin và quản lý liên hệ | G5 canonical/duplicate race/restore soft-deleted; tìm/lọc/paging, single/bulk all-or-nothing, browser DB; chờ G5-01. |
 | ACC-07 | NEEDS_TEST | P0 | Menu cài đặt và thông tin website | G5 loader Admin/Auth/Client, sáu trường, ảnh provider mock và safe empty settings; chờ G5-02. |
-| ACC-08 | NEEDS_TEST | P0 | Danh sách, tạo, sửa, xóa tài khoản Admin | G5 filter/card metadata/status/delete, actor/session/card/last-manager guards, issuance/delete race; chờ G5-03/05. |
-| ACC-09 | NEEDS_TEST | P0 | Danh sách, tạo, sửa, xóa Role | G5 count/tìm/paging, block in-use/shared-role lock, chống vượt quyền; chờ G5-04/05. Ánh xạ demo cần duyệt riêng. |
+| ACC-08 | NEEDS_TEST | P0 | Danh sách, tạo, sửa, xóa tài khoản Admin | G5 create/edit/status/delete guards giữ nguyên; G6 trash/search/page/single+bulk restore với quyền riêng, account inactive+sessionVersion và kiểm role trước active. Chờ owner G6. |
+| ACC-09 | NEEDS_TEST | P0 | Danh sách, tạo, sửa, xóa Role | G5 membership/locks/delegation giữ nguyên; G6 trash/search/page/single+bulk restore, không hard delete, chặn cấp quyền qua role có active legacy members. Chờ owner G6. |
 | ACC-10 | PARTIAL | P0 | Upload ảnh Admin | Unit giới hạn/dạng ảnh, guard trước upload PASS. Provider thật chưa chạy. |
 | ACC-11 | NEEDS_TEST | P2 | Sidebar, header, 404 và quyền bị từ chối | HTTP 404/401 và Chromium sidebar/CTA PASS. Chờ G1-UI. |
-| WEB-01 | PARTIAL | P1 | Trang chủ, menu, footer và newsletter | Chromium menu mobile và một lần tải script PASS. Liên kết tĩnh/coupon còn G6. |
-| WEB-02 | PARTIAL | P1 | Trang danh mục tour | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
-| WEB-03 | PARTIAL | P1 | Tìm kiếm tour | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
-| WEB-04 | PARTIAL | P1 | Chi tiết tour và thêm giỏ | Kế thừa G0. Xem tiêu chí còn lại tại dòng cùng ID trong bảng lịch sử. |
-| WEB-05 | PARTIAL | P1 | Giỏ hàng, sửa/xóa và autofill | Chromium tour → giỏ → checkout PASS. UX khác trong G6. |
-| WEB-06 | NEEDS_TEST | P0 | Tạo đơn và giữ tồn kho | Integration đồng thời, retry, đổi khách/tour, hết hạn, rollback PASS. Chromium mất response PASS. Chờ G1-C01 và G1-I01–I04. |
-| WEB-07 | PARTIAL | P0 | Thành công và tra cứu đơn guest | Integration guest/member, đơn lịch sử và scope PASS. Chromium guest/member PASS. Khôi phục khác trình duyệt hoãn. |
+| WEB-01 | NEEDS_TEST | P1 | Trang chủ, menu, footer và newsletter | G6 Home dùng semanticKey domestic/foreign từ Admin, không ID/tên cố định; category đổi tên/slug vẫn đúng. Cần chủ dự án gán marker theo dữ liệu demo. Header/footer/newsletter giữ guard G5. Chờ owner G6. |
+| WEB-02 | NEEDS_TEST | P1 | Trang danh mục tour | G6 chung helper/partial với Search: name/điểm đi/đến/ngày/khách/giá, sort ổn định và page giữ query; scope tổ tiên public. Browser desktop/mobile PASS. Chờ owner G6. |
+| WEB-03 | NEEDS_TEST | P1 | Tìm kiếm tour | G6 có tên tour, cùng filter/sort/page9 tour; chuẩn hóa query scalar/date/số/regex; browser Apply/sort/trang2 giữ điều kiện PASS. Chờ owner G6. |
+| WEB-04 | NEEDS_TEST | P1 | Chi tiết tour và thêm giỏ | G6 chặn tour quá ngày/hết chỗ/ngừng bán và giá không hợp lệ; giữ rich-text sanitizer G1. Nút Add bị khóa trên browser cho tour quá ngày. Chờ owner G6. |
+| WEB-05 | NEEDS_TEST | P1 | Giỏ hàng, sửa/xóa và autofill | G6 định danh tour+điểm đi, giữ item unavailable/số khách, cảnh báo giá/chỗ/trạng thái, giữ localStorage khi HTTP/JSON/mạng lỗi, xử lý đổi giỏ nhiều tab. Chờ owner G6. |
+| WEB-06 | NEEDS_TEST | P0 | Tạo đơn và giữ tồn kho | G1 DTO allowlist/transaction/CAS/idempotency giữ nguyên; G6 thêm ngày canonical/quoted-price conflict và guest profile trong cùng transaction. Rollback/replay HTTP+Mongo PASS. Chờ owner G6. |
+| WEB-07 | NEEDS_TEST | P0 | Thành công và tra cứu đơn guest | G1 signed guest scope hoặc phiên thẻ vẫn kiểm owner; G6 success nối xác minh hồ sơ, My Orders có snapshot tour/refund/vé riêng. Không claim guest bằng phone/email. Chờ owner G6. |
 | WEB-08 | NEEDS_TEST | P0 | VNPay thanh toán đơn | Integration chữ ký/số tiền/idempotency, Chromium quay về từ VNPay mock PASS. Sandbox thật chưa chạy. |
 | WEB-09 | NEEDS_TEST | P0 | ZaloPay thanh toán đơn | Integration chữ ký/số tiền/idempotency, Chromium quay về từ ZaloPay mock PASS. Sandbox thật chưa chạy. |
 | WEB-10 | NEEDS_TEST | P0 | Thanh toán bằng ví | Integration thanh toán/receipt ví và sở hữu PASS. Chờ ca thẻ tay. |
@@ -102,7 +117,7 @@ Chủ dự án nghiệm thu 4/4 nhóm G1.9. Phần mở rộng định danh/emai
 | MEM-03 | NEEDS_TEST | P1 | Đổi PIN ban đầu/chủ động và khóa PIN | Chromium/jCardSim kiểm đổi PIN lần đầu, đổi chủ động và năm lần thử sai. Chờ nghiệm thu tay. |
 | MEM-04 | NEEDS_TEST | P1 | Hồ sơ khách và cập nhật thông tin được phép | Đổi email hai OTP, liên hệ chip và ảnh đại diện web giữ nguyên. Tự sửa họ tên/ngày sinh/ảnh chân dung chip REMOVED_BY_OWNER ngày30/11/2026; Client chỉ đọc và liên hệ Admin. ID còn trong66 để nghiệm thu phạm vi được giữ, không tăng DONE. |
 | MEM-05 | NEEDS_TEST | P0 | Nạp online VNPay/ZaloPay | Integration callback nạp và đối soát PASS với provider mock. |
-| MEM-06 | PARTIAL | P1 | Hạng, số dư và lịch sử ví | Lịch sử theo chủ thẻ có lọc/trang. Phân biệt số dư hệ thống, chip, giữ hạn mức và khoản cổng đến muộn. Hạng theo chính sách hiện hành. Phần lịch sử đơn G6 còn mở. |
+| MEM-06 | PARTIAL | P1 | Hạng, số dư và lịch sử ví | Lịch sử theo chủ thẻ có lọc/trang. Phân biệt số dư hệ thống, chip, giữ hạn mức và khoản cổng đến muộn. Hạng theo chính sách hiện hành. Lịch sử đơn G6 đã có /order/mine, chờ owner G6-04. |
 | MEM-07 | NEEDS_TEST | P0 | Đồng bộ, khôi phục biên nhận và ghi vé | Integration receipt, ghi vé, retry/rollback PASS. Chờ ca tay. |
 | MEM-08 | NEEDS_TEST | P0 | Báo mất và OTP | MongoDB mock kiểm hết hạn, dùng một lần, địa chỉ mới sau đổi email và OTP/kênh cũ bị vô hiệu. Chờ nghiệm thu tay. |
 | SYS-01 | NEEDS_TEST | P1 | Agent mô phỏng và đầu đọc thật | Agent jCardSim, Java suite và HTTP bridge PASS. Thiết bị vật lý chưa chạy. |
@@ -110,7 +125,7 @@ Chủ dự án nghiệm thu 4/4 nhóm G1.9. Phần mở rộng định danh/emai
 | SYS-03 | PARTIAL | P0 | Bootstrap, session, guard DB và lỗi Express | Unit/integration guards và HTTP smoke PASS. Chờ kiểm môi trường vận hành. |
 | SYS-04 | PARTIAL | P1 | Vận hành demo, khóa và script quản trị | PowerShell fixture khởi động/dừng đã kiểm. Role live chỉ kiểm kê. |
 | N01 | NEEDS_TEST | P1 | Thông báo Admin | G5 persisted outbox/recipient/readAt + Socket.IO/HTTP current permissions, offline/reconnect, source transaction/receipt/watch và browser thật; chờ owner G5-08. |
-| N02 | MISSING | P1 | Lịch sử đơn của khách thẻ | Thuộc G6. G1.6 kiểm quyền xem từng đơn. |
+| N02 | NEEDS_TEST | P1 | Lịch sử đơn của khách thẻ | G6 đã có /order/mine + detail, tìm/lọc/page, owner từ phiên thẻ, snapshot/refund/tickets; fixture tested, chờ owner G6-04. |
 
 ### Hai hạng mục G2.1
 
@@ -220,8 +235,8 @@ Tên controller/model/helper viết gọn theo cấu trúc thư mục của repo
 | ACC-05 | BROKEN | P0 | Đổi mật khẩu | GET/PATCH /admin/profile/change-password | profile.changePasswordPatch + Account/bcrypt · profile-change-password.pug | Thay mật khẩu và ghi body, thiếu ranh giới trường rõ và cần kiểm vô hiệu phiên. | G1 · mật khẩu hiện tại/độ mạnh, phiên sau đổi và lỗi DB. |
 | ACC-06 | PARTIAL | P1 | Đăng ký nhận tin và quản lý liên hệ | POST /contact/create · GET /admin/contact/list | contact controllers + Contact · contact-list.pug/box-contact | Tạo và list có code, filter/xóa/bulk/page chỉ giao diện, không có route xóa. | G5 · validate email/unique đồng thời, quyền, filter và page thật. |
 | ACC-07 | PARTIAL | P0 | Menu cài đặt và thông tin website | GET /admin/setting/list · GET/PATCH /admin/setting/website-info | setting.websiteInfoPatch + SettingWebsiteInfo/Cloudinary · 2 Pug | Có sửa tên/logo/favicon/liên hệ, ghi body trực tiếp; SEC-02. | G1/G5 · quyền xem/sửa, allowlist, URL hợp lệ, ảnh lỗi/giữ ảnh. |
-| ACC-08 | PARTIAL | P0 | Danh sách, tạo, sửa tài khoản Admin | GET /admin/setting/account-admin/list · GET/POST /create · GET/PATCH /edit/:id dưới /admin/setting/account-admin | setting.accountAdmin… + Account/Role/Card · 3 Pug | Có allowlist ở form nhưng thiếu guard nghiệp vụ; bộ lọc nhóm mẫu, xóa/bulk chưa nối. | G1/G5 · bảo vệ admin cuối, role hợp lệ, lifecycle thẻ/session và pagination. |
-| ACC-09 | PARTIAL | P0 | Danh sách, tạo, sửa Role | GET /admin/setting/role/list · GET/POST /create · GET/PATCH /edit/:id dưới /admin/setting/role | setting.role… + Role/permission.js · 3 Pug | Có chọn quyền; thiếu quyền riêng, xóa và giới hạn cấp quyền; SEC-02. | G1/G5 · chỉ quyền hợp lệ, mô phỏng vai trò hạn chế, bảo toàn Role đang dùng. |
+| ACC-08 | NEEDS_TEST | P0 | Danh sách, tạo, sửa tài khoản Admin | GET /admin/setting/account-admin/list · GET/POST /create · GET/PATCH /edit/:id dưới /admin/setting/account-admin | setting.accountAdmin… + Account/Role/Card · 3 Pug | G5 create/edit/status/delete guards giữ nguyên; G6 trash/search/page/single+bulk restore với quyền riêng, account inactive+sessionVersion và kiểm role trước active. | G6 fixture TESTED; chờ owner theo G6_ACCEPTANCE.md và giới hạn G6_REPORT.md. |
+| ACC-09 | NEEDS_TEST | P0 | Danh sách, tạo, sửa Role | GET /admin/setting/role/list · GET/POST /create · GET/PATCH /edit/:id dưới /admin/setting/role | setting.role… + Role/permission.js · 3 Pug | G5 membership/locks/delegation giữ nguyên; G6 trash/search/page/single+bulk restore, không hard delete, chặn cấp quyền qua role có active legacy members. | G6 fixture TESTED; chờ owner theo G6_ACCEPTANCE.md và giới hạn G6_REPORT.md. |
 | ACC-10 | PARTIAL | P0 | Upload ảnh Admin | POST /admin/upload/image | upload route/controller + cloudinary.helper + tinymce-config | Có upload; chỉ guard phiên, review giới hạn file và lỗi trước I/O; SEC-05. | G1 · giới hạn type/size, xóa lỗi cloud, không lộ thông tin. |
 | ACC-11 | NEEDS_TEST | P2 | Sidebar, header, 404 và quyền bị từ chối | GET /admin/start, GET /admin/* và view no-permission theo guard | admin layouts/partials + Admin JS + router | G0 xác nhận HTTP 200 trên trang 404. G1 đã sửa và chạy HTTP 404 thành công, thêm trang đích theo quyền. Chuông mẫu thuộc N01 trong G5. | G5/G7 · truy cập sâu, mobile menu, keyboard, một mục active. |
 
@@ -229,13 +244,13 @@ Tên controller/model/helper viết gọn theo cấu trúc thư mục của repo
 
 | Mã | Trạng thái | Ưu tiên | Chức năng | Trang/route/API | Controller, dữ liệu và giao diện | Hiện trạng và bằng chứng | Phụ thuộc và nghiệm thu |
 |---|---|---|---|---|---|---|---|
-| WEB-01 | PARTIAL | P1 | Trang chủ, menu, footer và newsletter | GET / · POST /contact/create | home + category/setting middleware · home/header/footer/box-contact | Tour lấy từ DB; khối trong nước dùng ObjectId cố định. Link tĩnh chưa có đích, lặp script đã tái hiện trên Chromium. | G6 · khối tour chạy trên fixture ID khác, nav, carousel, menu mobile, form và console sạch. |
-| WEB-02 | PARTIAL | P1 | Trang danh mục tour | GET /category/:slug | category.list + category.helper/sort.helper · tour-list.pug | Có nhóm tour active, sort và page; chưa thống nhất tổ tiên và filter ở mọi ngả. | G6 · slug sai/cha tạm dừng, sort và page, query được giữ. |
-| WEB-03 | PARTIAL | P1 | Tìm kiếm tour | GET /search | search.list + Tour/City · search.pug và form Home | Có điểm đi/đến/ngày/đếm khách/giá; parse trực tiếp, không giới hạn/phân trang. | G6 · kiểu sai, ngày VN, search rỗng, số lượng, page và giữ filter. |
-| WEB-04 | PARTIAL | P1 | Chi tiết tour và thêm giỏ | GET /tour/detail/:slug | tour.detail + Tour/City · tour-detail.pug/Client JS | Có ảnh, lịch trình, số khách, giá; raw HTML và rule active chưa đồng bộ. | G1/G6 · tồn kho biên, dữ liệu thiếu, album, lịch trình và giỏ. |
-| WEB-05 | PARTIAL | P1 | Giỏ hàng, sửa/xóa và autofill | GET /cart · POST /cart/detail | cart.detail + Tour/City · cart.pug + Client/card-customer JS | Giỏ ở browser; server hydrate theo item. Autofill thẻ có UI. Kiểm sai tour, số khách, reload và mất Agent. | G6 · xử lý tour đóng/bán hết, tính lại giá, khôi phục giỏ sau lỗi. |
-| WEB-06 | BROKEN | P0 | Tạo đơn và giữ tồn kho | POST /order/create | order.createPost + Tour/Order/tier.helper | Transaction và stock CAS có baseline; đầu vào Order chưa allowlist; SEC-04. | G1/G6 · schema DTO, concurrent, rollback, giá từ DB, retry theo chính sách. |
-| WEB-07 | PARTIAL | P0 | Thành công và tra cứu đơn guest | GET /order/success | order.success + Order/Tour/City · order-success.pug | Tra theo id/phone trong query; link tour thiếu slug khi tour nguồn bị xóa; SEC-07. | G1/G6 · owner/proof, hiển thị snapshot cũ và trạng thái hoàn. |
+| WEB-01 | NEEDS_TEST | P1 | Trang chủ, menu, footer và newsletter | GET / · POST /contact/create | home + category/setting middleware · home/header/footer/box-contact | G6 Home dùng semanticKey domestic/foreign từ Admin, không ID/tên cố định; category đổi tên/slug vẫn đúng. Cần chủ dự án gán marker theo dữ liệu demo. Header/footer/newsletter giữ guard G5. | G6 fixture TESTED; chờ owner theo G6_ACCEPTANCE.md và giới hạn G6_REPORT.md. |
+| WEB-02 | NEEDS_TEST | P1 | Trang danh mục tour | GET /category/:slug | category.list + category.helper/sort.helper · tour-list.pug | G6 chung helper/partial với Search: name/điểm đi/đến/ngày/khách/giá, sort ổn định và page giữ query; scope tổ tiên public. Browser desktop/mobile PASS. | G6 fixture TESTED; chờ owner theo G6_ACCEPTANCE.md và giới hạn G6_REPORT.md. |
+| WEB-03 | NEEDS_TEST | P1 | Tìm kiếm tour | GET /search | search.list + Tour/City · search.pug và form Home | G6 có tên tour, cùng filter/sort/page9 tour; chuẩn hóa query scalar/date/số/regex; browser Apply/sort/trang2 giữ điều kiện PASS. | G6 fixture TESTED; chờ owner theo G6_ACCEPTANCE.md và giới hạn G6_REPORT.md. |
+| WEB-04 | NEEDS_TEST | P1 | Chi tiết tour và thêm giỏ | GET /tour/detail/:slug | tour.detail + Tour/City · tour-detail.pug/Client JS | G6 chặn tour quá ngày/hết chỗ/ngừng bán và giá không hợp lệ; giữ rich-text sanitizer G1. Nút Add bị khóa trên browser cho tour quá ngày. | G6 fixture TESTED; chờ owner theo G6_ACCEPTANCE.md và giới hạn G6_REPORT.md. |
+| WEB-05 | NEEDS_TEST | P1 | Giỏ hàng, sửa/xóa và autofill | GET /cart · POST /cart/detail | cart.detail + Tour/City · cart.pug + Client/card-customer JS | G6 định danh tour+điểm đi, giữ item unavailable/số khách, cảnh báo giá/chỗ/trạng thái, giữ localStorage khi HTTP/JSON/mạng lỗi, xử lý đổi giỏ nhiều tab. | G6 fixture TESTED; chờ owner theo G6_ACCEPTANCE.md và giới hạn G6_REPORT.md. |
+| WEB-06 | NEEDS_TEST | P0 | Tạo đơn và giữ tồn kho | POST /order/create | order.createPost + Tour/Order/tier.helper | G1 DTO allowlist/transaction/CAS/idempotency giữ nguyên; G6 thêm ngày canonical/quoted-price conflict và guest profile trong cùng transaction. Rollback/replay HTTP+Mongo PASS. | G6 fixture TESTED; chờ owner theo G6_ACCEPTANCE.md và giới hạn G6_REPORT.md. |
+| WEB-07 | NEEDS_TEST | P0 | Thành công và tra cứu đơn guest | GET /order/success | order.success + Order/Tour/City · order-success.pug | G1 signed guest scope hoặc phiên thẻ vẫn kiểm owner; G6 success nối xác minh hồ sơ, My Orders có snapshot tour/refund/vé riêng. Không claim guest bằng phone/email. | G6 fixture TESTED; chờ owner theo G6_ACCEPTANCE.md và giới hạn G6_REPORT.md. |
 | WEB-08 | NEEDS_TEST | P0 | VNPay thanh toán đơn | GET /order/payment-vnpay · /order/payment-vnpay-result | order.paymentVNPay/VNPayResult + vnpay/order-payment helpers | Có chữ ký, amount/ref và xử lý lỗi ghi nhận; sandbox chưa kiểm. | G1/G6 · callback fixture lặp, sai tiền/status, lỗi DB, phiên khởi tạo. |
 | WEB-09 | NEEDS_TEST | P0 | ZaloPay thanh toán đơn | GET /order/payment-zalopay · POST /order/payment-zalopay-result | order.paymentZaloPay/ZaloPayResultPost + zalopay/order-payment helpers | Có xác minh MAC/merchant/phone/amount và cập nhật nguyên tử theo chủ. | G1/G6 · callback fixture, retry, pending, sandbox duyệt riêng. |
 | WEB-10 | NEEDS_TEST | P0 | Thanh toán bằng ví | GET /order/payment-card · POST /card-api/pay/prepare và sync | order.paymentCard + card-api/card-op · order-payment-card.pug | Chủ thẻ, receipt và settlement atomic được phủ integration; cần hồi quy browser+jCardSim theo luồng. | G4/G6 · đúng thẻ, lệch số dư, mất confirm, reload, vé và trạng thái đơn. |
@@ -283,7 +298,7 @@ Tên controller/model/helper viết gọn theo cấu trúc thư mục của repo
 | Mã | Hiện trạng | Tiêu chí duyệt |
 |---|---|---|
 | N01 | NEEDS_TEST · G5 IMPLEMENTED/TESTED trên fixture, chờ owner. | Sự kiện đơn mới, thanh toán, báo mất thẻ, hoàn tiền pending/receipt và đối soát đã nối nguồn bền. Socket.IO/offline/recipient/readAt/API/UI theo quyền; migration thật/multi-instance/physical/provider thật chưa nghiệm thu. |
-| N02 | MISSING · bổ sung chính thức vào G6 ngày 26/11. | Owner từ session thẻ, xem đơn, trạng thái thanh toán/hoàn tiền/vé. Giữ đơn cũ chưa xác minh ở trạng thái hiện tại. |
+| N02 | NEEDS_TEST · G6 IMPLEMENTED/TESTED, chờ owner. | Owner từ phiên thẻ, /order/mine tìm/lọc/page và chi tiết thanh toán/hoàn/vé. Đơn guest chỉ được liên kết sau signed scope + OTP + proof một lần; giữ đơn cũ không có chứng cứ định danh. |
 | N03 · Console hiện có | ACCEPTED_AS_IS · Console riêng và Agent khóa trong một lô APDU. | Đổi slot khi giao dịch đã kết thúc. |
 | N03 · Khóa giữa các lô APDU | REMOVED_BY_OWNER | Rời phạm vi, không sang G4. |
 | UI-G17-005 / BUG-G1-025 · Biên nhận check-in có chữ ký để tự đối soát | REMOVED_BY_OWNER | Rời phạm vi, không sang G4. Giữ luồng check-in và guard khi kết quả chưa rõ. |

@@ -1,0 +1,54 @@
+extends ../layouts/default.pug
+include ../mixins/list-pagination.pug
+include ../mixins/admin-list.pug
+
+block main
+  - const canRestore = permissions.includes('role-trash') && permissions.includes('role-restore')
+  - const trashUrl = `/${pathAdmin}/setting/role/trash`
+  h1.box-title Thùng rác nhóm quyền
+  p Khôi phục giữ nguyên tập quyền đã lưu. Nhóm còn tài khoản hoạt động cần được kiểm tra và tạm dừng tài khoản trước khi khôi phục.
+  form(method="get" action=trashUrl data-admin-list data-resource="role")
+    .section-5
+      .inner-wrap
+        if canRestore
+          +listBulk(trashUrl + '/change-multi', [{value:'undo',label:'Khôi phục'}], roleList.filter(item => item.subjectEditable).length)
+        +listSearch('keyword', 'Tìm nhóm quyền, mô tả', filters.keyword, pagination.limit)
+        .inner-change-status
+          +listReset(trashUrl)
+        if permissions.includes('role-view')
+          .inner-button-create
+            a(href=`/${pathAdmin}/setting/role/list` data-list-return) Về danh sách
+  .section-6
+    .table-2(tabindex="0" aria-label="Thùng rác nhóm quyền")
+      table
+        thead
+          tr
+            if canRestore
+              th.inner-center
+                +listCheckAll('Chọn tất cả nhóm quyền có thể khôi phục trên trang', roleList.filter(item => item.subjectEditable).length)
+            th Tên nhóm quyền
+            th Mô tả
+            th Ngày xóa
+            if canRestore
+              th Hành động
+        tbody
+          each item in roleList
+            tr
+              if canRestore
+                td.inner-center
+                  if item.subjectEditable
+                    +listCheck(item.id, item.name)
+              td= item.name
+              td= item.description || 'Chưa có mô tả'
+              td= item.deletedAt ? new Date(item.deletedAt).toLocaleString('vi-VN') : 'Không có dữ liệu'
+              if canRestore
+                td
+                  .inner-buttons
+                    if item.subjectEditable
+                      +listAction(`/${pathAdmin}/setting/role/restore/${item.id}`, 'undo', `Khôi phục ${item.name}`, 'fa-solid fa-rotate-left', 'inner-undo')
+                    else
+                      span Ngoài phạm vi quản lý
+          else
+            tr
+              td(colspan=canRestore ? 5 : 3 role="status") Không tìm thấy nhóm quyền trong thùng rác.
+  +listPagination(pagination, roleList.length, 'Trang thùng rác nhóm quyền')

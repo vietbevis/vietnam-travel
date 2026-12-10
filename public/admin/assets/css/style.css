@@ -949,6 +949,7 @@ input[type="checkbox"] {
   border: 1px solid #D5D5D5;
   background-color: #fff;
   border-radius: 14px;
+  max-width: 100%;
 }
 
 .section-4 .inner-item {
@@ -960,6 +961,7 @@ input[type="checkbox"] {
   font-weight: 700;
   font-size: 14px;
   color: var(--color-text);
+  max-width: 100%;
 }
 
 .section-4 .inner-item:last-child {
@@ -978,11 +980,16 @@ input[type="checkbox"] {
   border: 0;
   outline: none;
   cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .section-4 .inner-item input[type="date"] {
   width: 110px;
 }
+
+.section-4 .inner-date { max-width: 100%; }
+.section-4 .inner-date input { min-width: 0; }
 
 .section-4 .inner-reset,
 .section-5 .inner-change-status .inner-item.inner-reset {
@@ -1008,6 +1015,7 @@ input[type="checkbox"] {
   flex-wrap: wrap;
   gap: 15px 20px;
   min-height: 70px;
+  max-width: 100%;
 }
 
 .section-5 .inner-change-status {
@@ -1222,6 +1230,16 @@ input[type="checkbox"] {
 
 .table-2 table tbody tr td .inner-buttons .inner-edit {
   color: #000;
+}
+
+.table-2 .inner-buttons .inner-detail { color: var(--color-primary); }
+.customer-list-table th,
+.customer-list-table td { white-space: nowrap; }
+.customer-list-table .inner-contact {
+  min-width: 160px;
+  max-width: 240px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .table-2 table tbody tr td .inner-buttons .inner-delete {

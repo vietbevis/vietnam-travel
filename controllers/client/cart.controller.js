@@ -3,6 +3,7 @@ const City = require("../../models/city.model");
 const moment = require("moment");
 const tierHelper = require("../../helpers/tier.helper");
 const { isCategoryId, publicTourCategoryFilter } = require("../../helpers/category.helper");
+const { hydrateCartItem, validNumber } = require('../../helpers/tour-booking.helper');
 
 module.exports.cart = async (req, res) => {
   res.render("client/pages/cart", {
@@ -14,38 +15,23 @@ module.exports.cart = async (req, res) => {
 }
 
 module.exports.detail = async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const input = req.body;
+  if (!Array.isArray(input) || input.length > 100 || input.some(item => !item ||
+    !isCategoryId(item.tourId) || !isCategoryId(item.locationFrom) ||
+    !['Adult', 'Children', 'Baby'].every(kind => validNumber(item['quantity' + kind])))) {
+    return res.status(400).json({ code: 'error', message: 'Dữ liệu giỏ hàng không hợp lệ. Giỏ hàng đã được giữ nguyên.' });
+  }
   const cart = [];
   const category = publicTourCategoryFilter(res.locals.categoryList);
 
-  for (const item of Array.isArray(req.body) ? req.body : []) {
-    if (!isCategoryId(item?.tourId) || !isCategoryId(item?.locationFrom)) continue;
-    const tourInfo = await Tour.findOne({
-      _id: item.tourId,
-      status: "active",
-      deleted: false,
-      ...category
-    });
-
-    if (tourInfo) {
-      if (!tourInfo.locations?.some(id => String(id).toLowerCase() === item.locationFrom.toLowerCase())) continue;
-      if (![tourInfo.priceNewAdult, tourInfo.priceNewChildren, tourInfo.priceNewBaby]
-        .every(value => Number.isSafeInteger(value) && value >= 0)) continue;
-      const city = await City.findById(item.locationFrom);
-      if (!city) continue;
-      item.avatar = tourInfo.avatar;
-      item.name = tourInfo.name;
-      item.slug = tourInfo.slug;
-      item.departureDateFormat = moment(tourInfo.departureDate).format("DD/MM/YYYY");
-      item.priceNewAdult = tourInfo.priceNewAdult;
-      item.priceNewChildren = tourInfo.priceNewChildren;
-      item.priceNewBaby = tourInfo.priceNewBaby;
-      item.stockAdult = tourInfo.stockAdult;
-      item.stockChildren = tourInfo.stockChildren;
-      item.stockBaby = tourInfo.stockBaby;
-
-      item.locationFromName = city.name;
-      cart.push(item);
-    }
+  for (const item of input) {
+    const tourInfo = await Tour.findOne({ _id: item.tourId });
+    const publicTour = tourInfo && await Tour.exists({ _id: item.tourId, ...category });
+    const city = await City.findById(item.locationFrom);
+    // Hidden/inactive documents do not disclose new content through a guessed ID.
+    const visible = publicTour && tourInfo.status === 'active' && !tourInfo.deleted;
+    cart.push(hydrateCartItem(item, visible ? tourInfo : null, city, Boolean(publicTour)));
   }
 
   res.json({

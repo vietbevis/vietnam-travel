@@ -2,15 +2,13 @@ extends ../layouts/default.pug
 include ../mixins/product-item.pug
 
 block main
-
-  // Section 4
-  .section-4(style="padding-top: 60px;")
+  .section-9
     .container
-      h2.box-title Kết quả tìm kiếm
       .inner-wrap
-        each item in tourList
-          +product-item(item)
-        else
-          p.travel-empty Không tìm thấy tour phù hợp với nội dung tìm kiếm.
-          a.button-outline(href="/") Về trang chủ
-  // End Section 4
+        .inner-left
+          include ../partials/tour-filter.pug
+          .inner-overlay
+        .inner-right
+          .inner-info
+            h2.inner-title Kết quả tìm kiếm
+          include ../partials/tour-results.pug

@@ -95,7 +95,7 @@ test('G3.1 customer profile keeps hierarchy, escaping and role-gated markup', ()
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.ok(nodes.some(node => node.tag === 'a' && node.attrs['aria-current'] === 'page' && node.attrs.href === '/admin/user/detail/' + owner + '?tab=profile'));
   for (const field of ['Họ tên', 'Email', 'Điện thoại', 'Ngày tham gia', 'Tài khoản', 'Thẻ hiện hành trên hệ thống',
-    'Hạng và chiết khấu', 'Tổng chi tiêu', 'Số dư ví trên hệ thống', 'Số dư chip tại biên nhận gần nhất',
+    'Hạng và chiết khấu', 'Chi tiêu dùng tính hạng thẻ', 'Số dư ví trên hệ thống', 'Số dư chip tại biên nhận gần nhất',
     'Ghi có chờ đồng bộ/đối soát', 'Ghi có giữ vì hạn mức', 'Ghi nợ chờ xác nhận/đối soát', 'Ghi nợ có biên nhận đến muộn']) {
     assert.ok(nodes.some(node => node.tag === 'dt' && node.text === field), field);
   }

@@ -29,6 +29,7 @@ block main
             value="inactive"
             selected=(categoryDetail.status == "inactive" ? true : false)
           ) Tạm dừng
+      include ../partials/category-semantic.pug
       .inner-group.inner-two-col
         label(class="inner-label" for="avatar") Ảnh đại diện
         div(class="inner-upload-image" image-default=categoryDetail.avatar)

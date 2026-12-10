@@ -29,6 +29,8 @@ const schema = new mongoose.Schema(
     note: String,
     items: [itemSchema],
     customerId: String,
+    // Guest profile is statistical/contact data, never an authentication grant.
+    guestCustomerId: String,
     checkout: { type: checkoutSchema, select: false },
     cardTxRef: { type: String, match: /^[a-fA-F0-9]{16}$/, uppercase: true },
     // Credit hoàn tiền về ví thẻ khi admin huỷ đơn đã trừ ví (một lần duy nhất).

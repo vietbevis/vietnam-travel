@@ -19,6 +19,7 @@ const access = require("../../helpers/checkout-access.helper");
 const walletHold = require("../../helpers/wallet-hold.helper");
 const { unresolvedFilter } = require("../../helpers/card-op.helper");
 const businessNotifications = require('../../helpers/admin-business-notification.helper');
+const customerManagement = require('../../helpers/customer-management.helper');
 
 const checkoutId = value => typeof value === "string" && /^[a-f0-9]{24}$/i.test(value);
 const validQuantity = value => Number.isSafeInteger(value) && value >= 0;
@@ -45,12 +46,15 @@ function checkoutInput(body) {
     const { quantityAdult, quantityChildren, quantityBaby } = item;
     const quantities = [quantityAdult, quantityChildren, quantityBaby];
     if (!quantities.every(validQuantity)) return null;
+    if (item.expectedPrices !== undefined && (!Array.isArray(item.expectedPrices) ||
+      item.expectedPrices.length !== 3 || !item.expectedPrices.every(validQuantity))) return null;
     const total = quantityAdult + quantityChildren + quantityBaby;
     passengers += total;
     if (total < 1 || !Number.isSafeInteger(passengers)) return null;
     items.push({
       tourId: item.tourId.toLowerCase(), locationFrom: item.locationFrom.toLowerCase(),
-      quantityAdult, quantityChildren, quantityBaby
+      quantityAdult, quantityChildren, quantityBaby,
+      ...(item.expectedPrices ? { expectedPrices: item.expectedPrices.slice() } : {})
     });
   }
 
@@ -129,6 +133,7 @@ module.exports.createPost = async (req, res) => {
     }
 
     await Order.init();
+    if (!req.customer) await Customer.init();
     if (intent.fenced) await CheckoutAttempt.init();
     filter = intentOrderFilter(scope, intent);
     fingerprint = access.hash(JSON.stringify(input));
@@ -174,6 +179,7 @@ module.exports.createPost = async (req, res) => {
         const { tourId, locationFrom, quantityAdult, quantityChildren, quantityBaby } = selection;
         const tour = await Tour.findOneAndUpdate({
           _id: tourId, status: "active", deleted: false,
+          departureDate: { $gt: new Date() },
           stockAdult: { $gte: quantityAdult }, stockChildren: { $gte: quantityChildren }, stockBaby: { $gte: quantityBaby }
         }, {
           $inc: { stockAdult: -quantityAdult, stockChildren: -quantityChildren, stockBaby: -quantityBaby }
@@ -184,13 +190,18 @@ module.exports.createPost = async (req, res) => {
         }
 
         const { name, avatar, departureDate, priceNewAdult, priceNewChildren, priceNewBaby } = tour;
-        if (!Number.isFinite(departureDate?.getTime()) ||
+        if (selection.expectedPrices && selection.expectedPrices.some((price, index) => price !== [priceNewAdult, priceNewChildren, priceNewBaby][index])) {
+          throw refuseBooking('PRICE_CHANGED', 'Giá tour vừa thay đổi. Vui lòng kiểm tra giá mới trong giỏ hàng rồi đặt lại.');
+        }
+        if (!Number.isFinite(departureDate?.getTime()) || departureDate <= new Date() ||
             !tour.locations?.some(id => String(id).toLowerCase() === locationFrom) ||
             !await City.exists({ _id: locationFrom }).session(session) ||
             ![priceNewAdult, priceNewChildren, priceNewBaby].every(validQuantity)) {
           throw Object.assign(new Error("Chuyến khởi hành, điểm xuất phát hoặc giá không hợp lệ."), { bookingCode: "INVALID_TOUR" });
         }
-        items.push({ ...selection, name, avatar, departureDate, priceNewAdult, priceNewChildren, priceNewBaby, ticketStatus: "none" });
+        const { expectedPrices, ...bookedSelection } = selection;
+        const city = await City.findById(locationFrom).select('name').session(session).lean();
+        items.push({ ...bookedSelection, name, avatar, departureDate, locationFromName: city?.name, priceNewAdult, priceNewChildren, priceNewBaby, ticketStatus: "none" });
         subTotal += priceNewAdult * quantityAdult + priceNewChildren * quantityChildren + priceNewBaby * quantityBaby;
         if (!Number.isSafeInteger(subTotal)) throw new Error("Tổng giá trị đơn không hợp lệ.");
       }
@@ -201,11 +212,23 @@ module.exports.createPost = async (req, res) => {
       if (wallet && await walletHold.availableBalance(activeCard, session) < total) {
         throw refuseBooking('INSUFFICIENT_BALANCE', 'Số dư ví khả dụng không đủ sau giảm giá. Hãy nạp thêm, đợi đơn ví đang giữ chỗ hết hạn hoặc chọn phương thức khác.');
       }
+      let guestCustomerId;
+      if (!req.customer) {
+        try {
+          const guest = await customerManagement.ensureGuestCustomer({ scope,
+            profile: { fullName: input.fullName, phone: input.phone }, session });
+          guestCustomerId = String(guest._id);
+        } catch (error) {
+          if (error.status === 409) throw refuseBooking('GUEST_PROFILE_CLOSED', error.message);
+          throw error;
+        }
+      }
       record = new Order({
         orderCode, fullName: input.fullName, phone: input.phone, note: input.note,
         paymentMethod: input.paymentMethod, items, subTotal, discount, total,
         ...(wallet ? { walletHoldExpiresAt: new Date(Date.now() + walletHold.HOLD_MS) } : {}),
         ...(req.customer ? { customerId: String(req.customer._id) } : {}),
+        ...(guestCustomerId ? { guestCustomerId } : {}),
         checkout: { scope, intent: intent.key, fingerprint, issuedAt: new Date(intent.issuedAt) },
         paymentStatus: "unpaid", status: "initial"
       });

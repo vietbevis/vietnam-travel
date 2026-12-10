@@ -1,5 +1,9 @@
 # Hướng dẫn nghiệm thu tay — Vietnam Travel
 
+**Dọn thẻ ảo sau demo:** xem [hướng dẫn reset smartcard demo V3](SMARTCARD_DEMO_RESET.md). Script mặc định dry-run; sau khi dừng Website/Agent, `--apply` yêu cầu xác nhận, tự sao lưu rồi xóa dữ liệu thẻ/tiền/vé demo để phát hành mới từ đầu. Chưa reset thật khi chủ dự án chưa xác nhận.
+
+**G6 đã được duyệt triển khai ngày30/11/2026.** Chỉ nghiệm thu tính năng mới và lỗi vừa sửa theo [G6_ACCEPTANCE.md](G6_ACCEPTANCE.md), xem [báo cáo G6](G6_REPORT.md) và [hướng dẫn Super Admin](G6_SUPER_ADMIN.md). Hồi quy G1–G5 do suite tự động; trạng thái owner acceptance G5/G6 theo từng nhóm, không tự suy từ PASS. Chưa triển khai G6.5, chưa commit/push.
+
 **G5 đã được duyệt triển khai; chờ nghiệm thu riêng 10 nhóm.** Dùng [hướng dẫn G5](#g5--nghiệm-thu-10-nhóm-admin-và-thông-báo) và [báo cáo G5](G5_REPORT.md). Các kết quả nghiệm thu G4/G4.1 bên dưới giữ nguyên.
 
 ## G5 · Nghiệm thu 10 nhóm Admin và thông báo

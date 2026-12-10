@@ -1,0 +1,68 @@
+extends ../layouts/default
+include ../../admin/mixins/list-pagination.pug
+
+block main
+  main.card-account
+    .container
+      header.card-page-head
+        h1.card-page-title Đơn hàng của tôi
+        a.card-btn.card-btn-outline(href="/account/card") Thẻ của tôi
+      section.card-panel
+        form.card-form.card-form-grid(method="get" action="/order/mine")
+          .card-field
+            label(for="orders-q") Mã đơn hoặc tên tour
+            input#orders-q(type="search" name="q" value=filters.q || '' maxlength="100")
+          each entry in [['status','Trạng thái đơn',config.orderStatus], ['paymentStatus','Thanh toán',config.paymentStatus], ['paymentMethod','Phương thức',config.paymentMethod]]
+            .card-field
+              label(for='orders-' + entry[0])= entry[1]
+              select(id='orders-' + entry[0] name=entry[0])
+                option(value="") Tất cả
+                each option in entry[2]
+                  option(value=option.value selected=filters[entry[0]]===option.value)= option.label
+                if entry[0] === 'paymentMethod'
+                  option(value="momo" selected=filters.paymentMethod==='momo') MoMo (ngừng hỗ trợ)
+          .card-field
+            label(for="orders-start") Từ ngày đặt
+            input#orders-start(type="date" name="startDate" value=filters.startDate || '')
+          .card-field
+            label(for="orders-end") Đến ngày đặt
+            input#orders-end(type="date" name="endDate" value=filters.endDate || '')
+          input(type="hidden" name="pageSize" value=pagination.limit)
+          button.card-btn(type="submit") Tìm kiếm
+          a.card-btn.card-btn-outline(href="/order/mine") Đặt lại
+        if listError
+          p.card-alert.card-alert-warning(role="alert")= listError
+        .card-table-wrap
+          table.card-table
+            thead
+              tr
+                th Mã đơn / Ngày đặt
+                th Tour / Hành khách
+                th Số tiền
+                th Thanh toán
+                th Trạng thái
+                th Chi tiết
+            tbody
+              each row in rows
+                tr
+                  td(data-label="Mã đơn / Ngày đặt")
+                    b= row.orderCode
+                    p.card-hint= vietnamDate(row.createdAt)
+                  td(data-label="Tour / Hành khách")
+                    each item in row.items || []
+                      p= item.name
+                      p.card-hint #{item.quantityAdult || 0} người lớn, #{item.quantityChildren || 0} trẻ em, #{item.quantityBaby || 0} em bé
+                  td(data-label="Số tiền")
+                    b= money(row.total)
+                    p.card-hint Giảm: #{money(row.discount || 0)}
+                  td(data-label="Thanh toán")
+                    p= paymentMethodLabel(row.paymentMethod)
+                    p= paymentStatusLabel(row.paymentStatus)
+                  td(data-label="Trạng thái")= orderStatusLabel(row.status)
+                  td(data-label="Chi tiết")
+                    a.card-btn.card-btn-outline(href='/order/mine/' + row._id aria-label='Xem đơn ' + row.orderCode) Xem
+              if !rows.length
+                tr
+                  td.card-empty(colspan="6") Chưa có đơn hàng phù hợp.
+        +listPagination(pagination, rows.length, 'Trang đơn hàng của tôi', {className:'card-wallet-pagination'})
+  script(src="/assets/js/list-pagination.js" defer)

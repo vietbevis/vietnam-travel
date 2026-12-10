@@ -1,4 +1,4 @@
-﻿extends ../layouts/default.pug
+extends ../layouts/default.pug
 include ../mixins/profile-avatar.pug
 include ../mixins/list-pagination.pug
 include ../mixins/admin-list.pug
@@ -23,6 +23,9 @@ block main
         if permissions.includes("account-admin-create")
           .inner-button-create
             a(href=`/${pathAdmin}/setting/account-admin/create`) + Tạo mới
+        if permissions.includes("account-admin-trash")
+          .inner-button-trash
+            a(href=`/${pathAdmin}/setting/account-admin/trash` data-list-return) Thùng rác
 
   .section-6
     .table-2(tabindex="0" aria-label="Danh sách tài khoản quản trị")

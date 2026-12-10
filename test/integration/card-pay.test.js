@@ -57,7 +57,9 @@ beforeEach(async()=> {
   tokenA=jwt.sign({customerId:A.id,cardId},process.env.JWT_SECRET,{expiresIn:'1d'});
   tokenB=jwt.sign({customerId:B.id,cardId:otherCardId},process.env.JWT_SECRET,{expiresIn:'1d'});
   departureCity=await City.create({name:'Điểm xuất phát thử'});
-  tour=await Tour.create({name:'Tour thử',status:'active',deleted:false,priceNewAdult:1000000,priceNewChildren:500000,priceNewBaby:0,stockAdult:10,stockChildren:10,stockBaby:10,departureDate:new Date('2026-12-01'),locations:[departureCity.id]});
+  // Keep the bookable fixture ahead of each test run, without changing the production departure guard.
+  const departureDate=new Date(Date.now()+30*24*60*60*1000);
+  tour=await Tour.create({name:'Tour thử',status:'active',deleted:false,priceNewAdult:1000000,priceNewChildren:500000,priceNewBaby:0,stockAdult:10,stockChildren:10,stockBaby:10,departureDate,locations:[departureCity.id]});
 });
 after(async()=> {
   if(server)
@@ -337,6 +339,19 @@ async function rejected(items,token=tokenA) {
   const after=await Tour.findById(tour.id).lean();
   assert.deepEqual([after.stockAdult,after.stockChildren,after.stockBaby],[before.stockAdult,before.stockChildren,before.stockBaby]);
 }
+it('createPost still rejects past, current and missing departures before creating an order or reserving stock',async()=> {
+  for(const departureDate of [new Date(Date.now()-24*60*60*1000),new Date(),undefined]) {
+    await Tour.updateOne({_id:tour.id},departureDate ? {$set:{departureDate}} : {$unset:{departureDate:1}});
+    const result=await request('/order/create',orderBody());
+    assert.equal(result.errorCode,'OUT_OF_STOCK',result.text);
+    assert.equal(result.code,'error');
+    assert.equal(await Order.countDocuments(),0);
+    assert.equal(await Tx.countDocuments(),0);
+    assert.equal(await Op.countDocuments(),0);
+    const stored=await Tour.findById(tour.id).lean();
+    assert.deepEqual([stored.stockAdult,stored.stockChildren,stored.stockBaby],[10,10,10]);
+  }
+});
 it('createPost rejects unknown, inactive and deleted tours without order or stock change',async()=> {
   const inactive=await Tour.create({name:'Tour tắt',status:'inactive',deleted:false,priceNewAdult:1,priceNewChildren:1,priceNewBaby:1,stockAdult:5,stockChildren:5,stockBaby:5});
   const removed=await Tour.create({name:'Tour xóa',status:'active',deleted:true,priceNewAdult:1,priceNewChildren:1,priceNewBaby:1,stockAdult:5,stockChildren:5,stockBaby:5});

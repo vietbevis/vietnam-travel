@@ -78,4 +78,4 @@ function orderAccessFilter(req) {
   return scope ? { 'checkout.scope': scope, customerId: { $exists: false } } : null;
 }
 
-module.exports = { checkoutScope, openCheckout, issueIntent, verifyIntent, intentExpired, orderAccessFilter, hash };
+module.exports = { checkoutScope, guestScope, openCheckout, issueIntent, verifyIntent, intentExpired, orderAccessFilter, hash };

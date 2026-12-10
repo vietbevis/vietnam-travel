@@ -138,7 +138,7 @@ exports.confirm = endpoint('confirm', async (ctx, { intentId, oldOtp, newOtp }, 
     if (await CardOperation.exists({ cardId: ctx.cardId, type: 'commit-write', actorType: 'customer',
       actorId: ctx.customerId, status: 'prepared', expireAt: { $gt: new Date() } }).session(session)) return false;
     await emailAddress.lock(row.newEmail, session);
-    const otherOwner = { _id: { $ne: ctx.customerId }, deleted: { $ne: true } };
+    const otherOwner = { _id: { $ne: ctx.customerId }, customerKind: { $ne: 'guest' }, deleted: { $ne: true } };
     const duplicate = await Customer.exists({ ...otherOwner, email: emailAddress.match(row.newEmail) }).session(session);
     const ambiguous = await Customer.exists({ ...otherOwner, email: emailAddress.match(ctx.oldEmail) }).session(session);
     if (duplicate || ambiguous) return false;

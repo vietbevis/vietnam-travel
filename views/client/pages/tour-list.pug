@@ -3,150 +3,15 @@ include ../mixins/box-breadcrumb.pug
 include ../mixins/product-item.pug
 
 block main
-  // Breadcrumb
   +box-breadcrumb(breadcrumb)
-  // End Breadcrumb
-
-  // Section 9
   .section-9
     .container
       .inner-wrap
         .inner-left
-          // Box Filter
-          .box-filter
-            .inner-head
-              .inner-title Bộ Lọc
-              i.fa-solid.fa-filter
-            .inner-body
-              .inner-group
-                .inner-label Điểm đi
-                select(name="locationFrom")
-                  option(value="") -- Chọn điểm đi --
-                  each item in cityList
-                    option(value=item.id) #{item.name}
-              .inner-group
-                .inner-label Điểm đến
-                select(name="locationTo")
-                  option(value="") -- Chọn điểm đến --
-                  each item in cityList
-                    option(value=item.name) #{item.name}
-              .inner-group
-                .inner-label Ngày khởi hành
-                input(type="date" name="departureDate")
-              .inner-group
-                .inner-label Số Lượng Hành Khách
-                .inner-input-list
-                  .inner-input-item
-                    .inner-label Người lớn:
-                    input(
-                      value="0" 
-                      type="number"
-                      name="stockAdult"
-                      )
-                  .inner-input-item
-                    .inner-label Trẻ em:
-                    input(
-                      value="0" 
-                      type="number"
-                      name="stockChildren"
-                      )
-                  .inner-input-item
-                    .inner-label Em bé:
-                    input(
-                      value="0" 
-                      type="number"
-                      name="stockBaby"
-                      )
-              .inner-group
-                .inner-label Mức giá
-                select(name="price")
-                  option(value="") -- Chọn khoảng giá --
-                  option(value="0-999999") Dưới 1tr
-                  option(value="1000000-3000000") Từ 1tr đến 3tr
-                  option(value="3000000-6000000") Từ 3tr đến 6tr
-                  option(value="6000000-10000000") Từ 6tr đến 10tr
-                  option(value="10000000-1000000000") Trên 10tr
-              .inner-group
-                button.inner-button Áp Dụng
+          include ../partials/tour-filter.pug
           .inner-overlay
-          // End Box Filter
         .inner-right
           .inner-info
-            h2.inner-title #{category.name}
-            .inner-desc
-              | !{category.description}
-          .inner-info-2
-            .inner-sort
-              .inner-label Sắp xếp:
-              .inner-list
-                button(
-                  type="button"
-                  data-sort="price_asc"
-                  class=(sortKey === "price_asc" ? "active" : "")
-                )
-                  | Giá tăng dần
-                  i.fa-solid.fa-square-caret-up
-
-                button(
-                  type="button"
-                  data-sort="price_desc"
-                  class=(sortKey === "price_desc" ? "active" : "")
-                )
-                  | Giá giảm dần
-                  i.fa-solid.fa-square-caret-down
-
-                button(
-                  type="button"
-                  data-sort="discount_desc"
-                  class=(sortKey === "discount_desc" ? "active" : "")
-                )
-                  | Khuyến Mại Hot
-                  i.fa-solid.fa-tag
-
-                button(
-                  type="button"
-                  data-sort="views_desc"
-                  class=(sortKey === "views_desc" ? "active" : "")
-                )
-                  | Xem Nhiều
-                  i.fa-solid.fa-eye
-            .inner-count-record
-              | Tất cả: 
-              b #{totalTour} Tour
-            button.inner-filter-mobile(type="button")
-              span.inner-title Bộ Lọc
-              i.fa-solid.fa-filter
-          .inner-list-tour
-            each item in tourList
-              // Product Item
-              +product-item(item)
-              // End Product Item
-            else
-              p.travel-empty Chưa có tour phù hợp trong danh mục này.
-          // Pagination
-          if totalPages > 1
-            .box-pagination
-              button(
-                type="button"
-                data-page=1
-                disabled=(page === 1)
-                aria-label="Trang đầu"
-              )
-                i.fa-solid.fa-angles-left
-
-              each number in pageNumbers
-                button(
-                  type="button"
-                  data-page=number
-                  class=(page === number ? "active" : "")
-                )= number
-
-              button(
-                type="button"
-                data-page=totalPages
-                disabled=(page === totalPages)
-                aria-label="Trang cuối"
-              )
-                i.fa-solid.fa-angles-right
-          // End Pagination
-  // End Section 9
+            h2.inner-title= category.name
+            .inner-desc !{category.description}
+          include ../partials/tour-results.pug

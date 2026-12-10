@@ -5,57 +5,68 @@ include ../mixins/list-pagination.pug
 include ../mixins/customer-card-status.pug
 
 block main
-  h1.box-title Quản lý khách hàng
-  form.ca-filter(method="GET" action=`/${pathAdmin}/user/list` data-admin-list data-resource="user")
-    .ca-filter-title
-      i.fa-solid.fa-magnifying-glass
-      | Tìm kiếm
-    .ca-field(style="flex:3 1 320px")
-      label(for="customer-search") Tìm theo tên, email hoặc số điện thoại
-      input#customer-search(type="search" name="keyword" value=filters.keyword maxlength="120" placeholder="Tên, email hoặc số điện thoại")
-    .ca-field
-      label(for="customer-card-status") Trạng thái thẻ
-      select#customer-card-status(name="cardStatus" data-list-filter)
-        option(value="") Tất cả
-        each state in cardStates
-          option(value=state.value selected=(filters.cardStatus === state.value))= state.label
-    if canReadProfile
-      .ca-field
-        label(for="customer-tier") Hạng thành viên
-        select#customer-tier(name="tier" data-list-filter)
-          option(value="") Tất cả
-          each tier in tiers
-            option(value=tier.code selected=(filters.tier === tier.code))= tier.label
-    if pagination.limit !== 10
-      input(type="hidden" name="pageSize" value=pagination.limit)
-    .ca-actions
-      button.ca-btn(type="submit") Tìm kiếm
-      a.ca-reset(href=`/${pathAdmin}/user/list`)
-        i.fa-solid.fa-rotate-left
-        | Xóa bộ lọc
+  h1.box-title= isTrash ? 'Thùng rác khách hàng' : 'Quản lý khách hàng'
+  - const listUrl = `/${pathAdmin}/user/${isTrash ? 'trash' : 'list'}`
+  - const canRestore = isTrash && permissions.includes('customer-trash') && permissions.includes('customer-restore')
+  form(method="get" action=listUrl data-admin-list data-resource="user")
+    .section-4
+      .inner-wrap
+        .inner-item.inner-label
+          i.fa-solid.fa-filter(aria-hidden="true")
+          |  Bộ lọc
+        +listFilter('cardStatus', 'Trạng thái thẻ', cardStates, filters.cardStatus, {id:'customer-card-status'})
+        if canReadProfile
+          +listFilter('customerKind', 'Loại hồ sơ', [{value:'guest',label:'Vãng lai'},{value:'member',label:'Thành viên'}], filters.customerKind, {id:'customer-kind'})
+          +listFilter('source', 'Nguồn hồ sơ', [{value:'checkout',label:'Đặt tour vãng lai'},{value:'admin',label:'Quản trị viên tạo'},{value:'card-issue',label:'Phát hành thẻ'}], filters.source, {id:'customer-source'})
+          +listFilter('tier', 'Hạng thành viên', tiers.map(tier => ({value:tier.code,label:tier.label})), filters.tier, {id:'customer-tier'})
+          +listDates(isTrash ? 'xóa' : 'tham gia', filters)
+        +listReset(listUrl)
+    .section-5
+      .inner-wrap
+        if canRestore
+          +listBulk(listUrl + '/change-multi', [{value:'undo',label:'Khôi phục'}], customers.length)
+        +listSearch('keyword', 'Tìm tên, email, số điện thoại', filters.keyword, pagination.limit, false, 120)
+        if !isTrash && permissions.includes('customer-create')
+          .inner-button-create
+            a(href=`/${pathAdmin}/user/create`) + Tạo mới
+        if !isTrash && permissions.includes('customer-trash') && canReadProfile
+          .inner-button-trash
+            a(href=`/${pathAdmin}/user/trash` data-list-return) Thùng rác
+        if isTrash
+          .inner-button-create
+            a(href=`/${pathAdmin}/user/list` data-list-return) Về danh sách
   if listError
     p.form-status.form-status-error(role="alert")= listError
   .section-6
-    .table-2
+    .table-2.customer-list-table(tabindex="0" aria-label=isTrash ? 'Thùng rác khách hàng' : 'Danh sách khách hàng')
       table
         thead
           tr
+            if canRestore
+              th.inner-center
+                +listCheckAll('Chọn tất cả khách hàng trong thùng rác', customers.length)
             th Họ tên
-            th Ảnh đại diện
+            th.inner-center Ảnh đại diện
             th Email
             th Số điện thoại
             if canReadProfile
               th Ngày tham gia
-            th Trạng thái thẻ hiện hành
+            th Trạng thái thẻ
             if canReadProfile
+              th Loại / nguồn
               th Hạng
-              th Tổng chi tiêu
-              th Chi tiết
+              th Chi tiêu tính hạng
+              if permissions.includes('order-view')
+                th(title="Số đơn / chi tiêu thống kê") Thống kê đơn hàng
+              th Thao tác
         tbody
           each customer in customers
             tr
-              td= customer.fullName || 'Chưa cung cấp'
-              td
+              if canRestore
+                td.inner-center
+                  +listCheck(String(customer._id), customer.fullName || 'Chưa cung cấp')
+              td.inner-contact= customer.fullName || 'Chưa cung cấp'
+              td.inner-center
                 +profileAvatar(customer.webAvatar || customer.avatar, customer.fullName, 'inner-avatar')
               td= customer.email || 'Chưa cung cấp'
               td= customer.phone || 'Chưa cung cấp'
@@ -64,12 +75,36 @@ block main
               td
                 +customerCardStatus(customer.card && customer.card.status)
               if canReadProfile
-                td= customer.tier ? customer.tier.label : 'Chưa xác định'
+                td
+                  div= customer.customerKind === 'guest' ? 'Vãng lai' : 'Thành viên'
+                  small= customer.source === 'checkout' ? 'Đặt tour vãng lai' : customer.source === 'admin' ? 'Quản trị viên tạo' : 'Phát hành thẻ'
+                td= customer.customerKind === 'guest' ? 'Chưa là thành viên' : customer.tier ? customer.tier.label : 'Chưa xác định'
                 td
                   +listMoney(customer.totalSpent)
+                if permissions.includes('order-view')
+                  td
+                    if customer.summary
+                      div #{customer.summary.orderCount} đơn
+                      +listMoney(customer.summary.statisticalSpend)
+                      if customer.summary.unverifiedPaidCount
+                        small #{customer.summary.unverifiedPaidCount} đơn đã thanh toán thiếu snapshot thu tiền, chưa cộng thống kê.
                 td
-                  a.ca-btn(href=`/${pathAdmin}/user/detail/${customer._id}`) Chi tiết
+                  .inner-buttons
+                    if !isTrash
+                      a.inner-detail(href=`/${pathAdmin}/user/detail/${customer._id}` aria-label=`Chi tiết ${customer.fullName || 'khách hàng'}` title="Chi tiết")
+                        i.fa-regular.fa-eye(aria-hidden="true")
+                      if permissions.includes('customer-edit')
+                        a.inner-edit(href=`/${pathAdmin}/user/edit/${customer._id}` aria-label=`Sửa ${customer.fullName || 'khách hàng'}` title="Sửa")
+                          i.fa-regular.fa-pen-to-square(aria-hidden="true")
+                      if permissions.includes('customer-delete')
+                        button.inner-delete(type="button" data-customer-action=`/${pathAdmin}/user/delete/${customer._id}` data-confirm="Chuyển hồ sơ vào thùng rác?" aria-label=`Xóa ${customer.fullName || 'khách hàng'}` title="Xóa")
+                          i.fa-regular.fa-trash-can(aria-hidden="true")
+                    else if permissions.includes('customer-restore')
+                      button.inner-undo(type="button" data-customer-action=`/${pathAdmin}/user/restore/${customer._id}` aria-label=`Khôi phục ${customer.fullName || 'khách hàng'}` title="Khôi phục")
+                        i.fa-solid.fa-rotate-left(aria-hidden="true")
           else
             tr
-              td(colspan=(canReadProfile ? 9 : 5)) Không có khách hàng phù hợp.
-  +listPagination(pagination, customers.length, 'Trang khách hàng')
+              td.inner-center(colspan=(canReadProfile ? (permissions.includes('order-view') ? 11 : 10) : 5) + (canRestore ? 1 : 0) role="status") Không có khách hàng phù hợp.
+  +listPagination(pagination, customers.length, isTrash ? 'Trang thùng rác khách hàng' : 'Trang khách hàng')
+  p.form-status(role="status" data-customer-status)
+  script(src="/admin/assets/js/customer-management.js" defer)

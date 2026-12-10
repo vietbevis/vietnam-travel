@@ -23,6 +23,8 @@ block main
         .inner-content
           .inner-title Khách hàng
           .inner-number #{overview.totalUser.toLocaleString("vi-VN")}
+          if overview.guestUsers !== undefined
+            .inner-text Vãng lai: #{overview.guestUsers.toLocaleString('vi-VN')} · Thành viên: #{overview.memberUsers.toLocaleString('vi-VN')}
       .inner-item
         .inner-icon
           img(src="/admin/assets/images/section-1-icon-2.svg")

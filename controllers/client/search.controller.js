@@ -1,102 +1,11 @@
-const Tour = require("../../models/tour.model");
-const moment = require("moment");
-const slugify = require('slugify');
-const { publicTourCategoryFilter } = require('../../helpers/category.helper');
+const Tour = require('../../models/tour.model');
+const City = require('../../models/city.model');
+const { listTours } = require('../../helpers/tour-listing.helper');
 
 module.exports.list = async (req, res) => {
-  const find = {
-    status: "active",
-    deleted: false,
-    ...publicTourCategoryFilter(res.locals.categoryList)
-  };
-
-  // Điểm đi
-  if (req.query.locationFrom) {
-    find.locations = req.query.locationFrom;
-  }
-  // Hết Điểm đi
-
-  // Điểm đến
-  if (req.query.locationTo) {
-    const keyword = slugify(req.query.locationTo, {
-      lower: true
-    });
-    const keywordRegex = new RegExp(keyword);
-    find.slug = keywordRegex;
-  }
-  // Hết Điểm đến
-
-
-  // Tìm tour theo ngày khởi hành (giờ Việt Nam)
-  if (req.query.departureDate) {
-    const dateString = req.query.departureDate;
-
-    if (/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
-      const startDate = new Date(
-        `${dateString}T00:00:00+07:00`
-      );
-
-      if (!Number.isNaN(startDate.getTime())) {
-        const endDate = new Date(
-          startDate.getTime() + 24 * 60 * 60 * 1000
-        );
-
-        find.departureDate = {
-          $gte: startDate,
-          $lt: endDate
-        };
-      }
-    }
-  }
-  // Hết Ngày khởi hành
-
-  // Số lượng hành khách
-  // Người lớn
-  if (req.query.stockAdult) {
-    find.stockAdult = {
-      $gte: parseInt(req.query.stockAdult)
-    }
-  }
-
-  // Trẻ em
-  if (req.query.stockChildren) {
-    find.stockChildren = {
-      $gte: parseInt(req.query.stockChildren)
-    }
-  }
-
-  // Em bé
-  if (req.query.stockBaby) {
-    find.stockBaby = {
-      $gte: parseInt(req.query.stockBaby)
-    }
-  }
-
-  // Hết Số lượng hành khách
-
-  // Mức giá
-  if (req.query.price) {
-    const [priceMin, priceMax] = req.query.price.split("-").map(item => parseInt(item));
-
-    find.priceNewAdult = {
-      $gte: priceMin,
-      $lte: priceMax
-    };
-  }
-  // Hết Mức giá
-
-  const tourList = await Tour
-    .find(find)
-    .sort({
-      position: "desc"
-    })
-
-  for (const item of tourList) {
-    item.departureDateFormat = moment(item.departureDate).format("DD/MM/YYYY");
-  }
-
-  res.render("client/pages/search", {
-    pageTitle: "Kết quả tìm kiếm",
-    tourList: tourList
+  const listing = await listTours(Tour, req.query, res.locals.categoryList);
+  const cityList = await City.find({});
+  res.status(listing.listErrors.length ? 400 : 200).render('client/pages/search', {
+    pageTitle: 'Kết quả tìm kiếm', listingAction: '/search', cityList, ...listing
   });
-}
+};

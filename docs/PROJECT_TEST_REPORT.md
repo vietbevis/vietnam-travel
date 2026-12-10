@@ -1,5 +1,45 @@
 # Báo cáo kiểm thử baseline — Vietnam Travel
 
+## G6 · Menu ổn định và Home khớp danh mục header — 04/12/2026
+
+**946 PASS, 0 FAIL, 0 SKIP** = **403 Node + 543 Mongo/HTTP** trên replica test/simulator riêng. Browser bổ sung **42 PASS, 0 page errors** ở desktop 1440/1024, tablet 768 và mobile 390/320; kiểm đi chuột chậm Bắc → Trung, tọa độ hàng/panel không đổi khi mở nhánh, hover/Xem thêm/đổi phía/keyboard/touch, tour Home thiếu marker và click hai CTA trùng với header. **85 Pug + 74 JS/CJS PASS**. [Báo cáo và ảnh](G6_ADMIN_UI_REPORT.md), [báo cáo G6](G6_REPORT.md).
+
+Bằng chứng `.superpowers/g6/home-nav-verified-run-aW43Ng/{node,integration}.log`, `.superpowers/g6-nav-stable/after/results.json`. HTTP GET chỉ đọc tại website thực xác nhận Home hiện 8 tour trong nước và URL `/category/tour-trong-nuoc` / `/category/tour-nuoc-ngoai` khớp header; snapshot tại `.superpowers/g6-nav-stable/live-home-read-only.json`. Ba unit + ba Integration/Pug mới kiểm legacy root chính xác, cấu hình tường minh/đổi tên, nhánh public, mâu thuẫn và không ghi marker. Không cộng chồng lượt test riêng hay browser vào tổng Node/Mongo. Không chạy lại Java suites riêng/provider/thẻ vật lý. Không ghi demo, không G6.5, commit/push; owner acceptance còn chờ. Các mốc bên dưới là lịch sử.
+
+## G6 · Sửa fixture ngày khởi hành và xác minh Unit SKIP — 04/12/2026
+
+**940 PASS, 0 FAIL, 0 SKIP** = **400 Node + 540 Mongo/HTTP** trên fixture riêng. Không cộng lại các bài chạy riêng hoặc các lượt Java/browser lịch sử. [Báo cáo G6](G6_REPORT.md) · [G6 Admin UI và phân tích SKIP](G6_ADMIN_UI_REPORT.md).
+
+| Kiểm tra | Kết quả | Bằng chứng / giới hạn |
+| --- | --- | --- |
+| Card-pay RED → GREEN | **27 PASS/8 FAIL → 36 PASS/0 FAIL/0 SKIP** | `.superpowers/g6-fixture-dates/card-pay-{red,green}.log`; fixture `beforeEach` dùng `Date.now() + 30 ngày`, thêm một bài kiểm tra guard quá hạn/hiện tại/thiếu ngày. Không sửa production. |
+| Node mặc định không có Agent | **392 PASS, 8 SKIP, 0 FAIL** | `.superpowers/g6-fixture-dates/unit-tap-before.log`; tám bài E2E `card-e2e.test.js` thiếu `AGENT_URL`, không phải tám bài unit lỗi. |
+| Toàn bộ Node có Agent Java/jCardSim riêng | **400 PASS, 0 FAIL, 0 SKIP** | `.superpowers/g6/relative-dates-run-U4tvQk/node.log`; cả tám bài E2E đã chạy/PASS trên simulator cổng 32044, không sửa điều kiện SKIP. |
+| Toàn bộ Integration, concurrency 1 | **540 PASS, 0 FAIL, 0 SKIP** | `.superpowers/g6/relative-dates-run-U4tvQk/integration.log`; gồm 539 bài cũ và một bài bảo vệ ngày mới. Replica `g2Suite` mới cổng 27018, kiểm dbPath/PRIMARY, DB test chuyên dụng. |
+
+Runner log: `.superpowers/g6-fixture-dates/regression.log`. Cách chạy lại: `$env:G2_AGENT_PORT='32044'`, sau đó `node .superpowers/g6/run-suite.cjs relative-dates`. Tiến trình Mongo/Agent sở hữu đã dừng sau kiểm; không ghi database demo, không sửa chức năng, secrets hay dependencies, không commit/push. E2E thẻ trong lượt Node dùng simulator/test key, không phải thẻ vật lý. Java Applet/Agent suites và browser UI không chạy lại vì lượt này chỉ sửa fixture test; các kết quả bên dưới giữ nguyên là lịch sử. G6 vẫn **IMPLEMENTED, TESTED trên fixture**, chưa owner acceptance, chưa G6.5.
+
+## G6 · Lượt kiểm chứng cuối ngày30/11/2026
+
+**1.176 PASS,0 FAIL,0 SKIP** =361 Node +518 Mongo/HTTP +266 Applet +31 Agent. G6 **IMPLEMENTED, TESTED trên fixture**, chờ nghiệm thu chủ dự án; không gọi đây là production E2E. [Báo cáo](G6_REPORT.md) · [Nghiệm thu phần mới/lỗi sửa](G6_ACCEPTANCE.md) · [Super Admin](G6_SUPER_ADMIN.md).
+
+| Kiểm tra | Kết quả cuối | Bằng chứng / giới hạn |
+|---|---|---|
+| Toàn bộ Node `test/*.test.js`, Agent simulator riêng | **361 PASS,0 FAIL,0 SKIP** | `.superpowers/g6/verified-run-LCLmeJ/node.log`; có AGENT_URL32036. |
+| Toàn bộ Mongo `test/integration/*.test.js`, concurrency1 | **518 PASS,0 FAIL,0 SKIP** | `.superpowers/g6/verified-run-LCLmeJ/integration.log`; DB test chuyên dụng trên replica set mới27018, runner tự kiểm dbPath và dừng process sở hữu. Gồm transaction/stock/refund/gateway mock/Socket.IO/role/card cũ và G6 mới. |
+| Java Applet / Agent | **266 +31 PASS,0 FAIL/SKIP** | `.superpowers/g6/gradle.log`, XML `smartcard/{applet,agent}/build/test-results/test`; Gradle9.7.0 offline `--no-daemon --rerun-tasks :applet:test :agent:test`, cache workspace. Đây là jCardSim/test keys. |
+| Pug / JS-CJS syntax | **85/85 +63/63 PASS** | `node .superpowers/g6/verify-source.cjs`; mọi Pug và file JS/CJS thay đổi, không phải browser/device acceptance. |
+| Browser G6 real Chromium | **14 nhóm PASS,0 FAIL,0 page errors** | `.superpowers/g6/browser-results.json`, `browser-verified.log`; fixture6e5043749d4cc1d2, click/form và persisted Mongo. Home đổi tên/slug, cả2listing sort/page/filter, expired/cart/multi-origin/network, checkout guest, OTP conversion, customerCRUD, account/Role single+bulk restore, MyOrders và mobile360x800/320x568/844x390. |
+| Review độc lập | **0 finding P0–P2 mở trong phạm vi** | `.superpowers/g6-catalog-review.md`, `g6-customer-review.md`, `g6-security-review.md`, `.superpowers/g6/final-review.md`. Các lỗi đã tìm có RED→GREEN hoặc probe/browser trước/sau và review lại. |
+| Whitespace | **PASS** | `git diff --check` exit0. Giữ line endings dòng gốc, thay đổi source được kiểm lại syntax/Pug. |
+
+Browser provider/SMTP/upload dùng mock, CDN ngoài bị giới hạn theo harness; riêng My Orders dùng session token do mock fixture cấp, không phải login thẻ thật. Auth/card session/RSA/receipt có suite integration và Java riêng. Ảnh tham khảo `.superpowers/g6/g6-my-orders-{1440,360}.png` dùng asset ngoài bị chặn nên không xác nhận font/CDN production. Fixture đã dừng sau kiểm; để nghiệm thu, mở fixture mới bằng `node scripts/acceptance-g1.cjs --g6`.
+
+Các vòng trước giữ trong `initial-run-AAPywI`, `final-run-3bt8mh`, `review-red-run-BnA8RX`, `review-green-run-zTq4Jt`, browser-first/browser-final logs; không cộng chồng PASS của chúng. Runner lúc đầu dùng27026 trong khi2nhóm SmartCard bắt27018; sửa runner về đúngguard, không sửa guard. Một assertion cart-empty cũ được đổi sang unavailable giữ item theo G6; label chi tiêu đổi đúng nghĩa; fixture role-mapping loại quyền trash G6 tường minh khỏi tập legacy để kiểm đúng fallback. Các lỗi thật được sửa gồm guest email collision/readonlyDOB/blank-email Query validator, paid ticket enrollment, stale cart/case identity/mobile overflow và message VN thiếu.
+
+CLI Super Admin: **unit/mock TESTED**, đúng demo dry-run/apply **NOT_RUN**; không tạo account/password/group trên demo. SMTP/gateway thật, thẻ vật lý/PCSC/production và owner acceptance **NOT_RUN**. Không reset demo, không sửa secrets/dependencies, không commit/push/deploy, chưa G6.5. Các mốc G5 và trước đó bên dưới là lịch sử.
+
+
 **Lượt mới nhất G5 mạng xã hội/chuyển khoản30/11:** full Node/Mongo **774 PASS (294 unit +480 integration),0 FAIL,0 SKIP** tại `.superpowers/g31/g5-website-verified-run-kLA6G6/`; **76/76 Pug**, syntax JS/CJS sửa PASS. Browser fixture `bcb5434818a6003d`: **6 nhóm mới360/1440 +18 nhóm G5 cũ +342 kiểm tra57 route/6 viewport PASS**,0 page errors. `.superpowers/g5-website/result.json` và ảnh, `.superpowers/g5/browser-actions.json`, `browser-report.md` ghi bằng chứng. MoMo không tạo mới, đơn lịch sử vẫn đọc; bank không tự paid. Provider/QR test là mock, FilePond không tải trong browser harness nên kiểm native fallback; quét QR thật/chuyển tiền/điện thoại vật lý NOT_RUN. Source Java không đổi; Applet266/Agent31 phía dưới là kết quả lịch sử, không cộng vào lượt774. [Thay đổi](G5_REPORT.md#bổ-sung-mạng-xã-hội-và-chuyển-khoản--30112026) · [Nghiệm thu G5-02A](MANUAL_TEST_GUIDE.md#g5-02a--mạng-xã-hội-và-chuyển-khoản).
 
 Lượt đầu có lỗi harness mới (locals permissions thiếu và assertion readonly quét cả nút tìm kiếm header); đã sửa harness, không nới quyền sản phẩm. Toàn suite sau sửa PASS như trên. Diff whitespace của các file bổ sung PASS khi nhận CRLF; cảnh báo CRLF trong `yarn.lock` và phần có sẵn giữ nguyên.

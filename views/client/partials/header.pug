@@ -63,6 +63,9 @@ header.header
       .card-session
         if typeof customer !== 'undefined' && customer
           span.card-session-name= customer.fullName
+          a.card-session-link(href="/order/mine" aria-label="Đơn hàng của tôi" title="Đơn hàng của tôi")
+            i.fa-solid.fa-receipt(aria-hidden="true")
+            span Đơn hàng của tôi
           a.card-session-link(href="/account/card" aria-label="Thẻ của tôi")
             i.fa-solid.fa-credit-card(aria-hidden="true")
             span Thẻ của tôi

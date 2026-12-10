@@ -52,10 +52,10 @@ module.exports.isAvailableCategory = async (id, session = null) =>
 
 module.exports.buildCategoryTree = (categories, parentId = "") => {
   const byParent = new Map();
-  for (const { id, name, slug, parent } of categories) {
+  for (const { id, name, slug, parent, semanticKey } of categories) {
     const key = typeof parent === "string" ? parent.toLowerCase() : "";
     if (!byParent.has(key)) byParent.set(key, []);
-    byParent.get(key).push({ id, name, slug, children: [] });
+    byParent.get(key).push({ id, name, slug, semanticKey, children: [] });
   }
 
   const tree = [];
@@ -75,7 +75,7 @@ module.exports.buildCategoryTree = (categories, parentId = "") => {
 
 module.exports.publicCategoryTree = async (session = null) => {
   const categories = await Category.find({ deleted: false, status: "active" })
-    .select("name slug parent").session(session);
+    .select("name slug parent semanticKey").session(session);
   return module.exports.buildCategoryTree(categories);
 };
 

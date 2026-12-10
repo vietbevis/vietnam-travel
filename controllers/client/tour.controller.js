@@ -4,6 +4,7 @@ const City = require("../../models/city.model");
 const moment = require("moment");
 const { sanitizeTourHtml } = require("../../helpers/tour-rich-text.helper");
 const { publicTourCategoryFilter } = require("../../helpers/category.helper");
+const { bookingProblem } = require('../../helpers/tour-booking.helper');
 
 module.exports.detail = async (req, res) => {
   const slug = req.params.slug;
@@ -89,7 +90,8 @@ module.exports.detail = async (req, res) => {
       pageTitle: "Chi tiết tour",
       breadcrumb: breadcrumb,
       tourDetail: tourDetail,
-      cityList: cityList
+      cityList: cityList,
+      bookingProblem: bookingProblem(tourDetail) || (!cityList.length ? 'Tour chưa có điểm khởi hành hợp lệ.' : null)
     })
   } else {
     res.status(404).render('client/pages/error-404', { pageTitle: 'Không tìm thấy tour' });

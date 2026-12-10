@@ -122,10 +122,10 @@ input, button, textarea {
 .header .inner-more-toggle i { display: inline; }
 .header .inner-category-toggle { min-width: 26px; padding: 0 4px; }
 .header .inner-category-row { display: flex; align-items: center; }
-.header .inner-category-row > a { min-width: 0; }
+.header .inner-category-row > a { min-width: 0; flex: 1; }
 .header .inner-menu .inner-category-panel a { display: block; padding: 8px 22px; color: var(--color-primary); font-weight: 400; overflow-wrap: anywhere; }
-.header .inner-menu .inner-category-panel a:hover { color: #fff; background: var(--color-primary); }
-.header .inner-menu .inner-category-panel ul { padding-inline-start: 14px; }
+.header .inner-menu .inner-category-panel .inner-category-row:is(:hover, :focus-within) { background: var(--color-primary); }
+.header .inner-menu .inner-category-panel .inner-category-row:is(:hover, :focus-within) > :is(a, button[data-nav-toggle]) { color: #fff; }
 .header .inner-menu-mobile, .header .inner-menu .inner-mobile-close, .header .inner-overlay { display: none; }
 .header .inner-cart { flex: none; }
 .header .inner-cart a { display: inline-flex; align-items: center; padding: 8px 0; }
@@ -137,12 +137,17 @@ input, button, textarea {
   .header .inner-logo { max-width: min(20vw, 200px); }
   .header .inner-menu[data-nav-fit] > ul { flex-wrap: nowrap; }
   .header .inner-menu[data-nav-fit] > ul > li { white-space: nowrap; }
-  .header .inner-menu > ul > li > .inner-category-panel {
-    position: absolute; z-index: 1; inset-block-start: 100%; inset-inline-start: 0;
+  .header .inner-menu .inner-category-panel {
     width: min(280px, calc(100vw - 32px)); max-height: min(62vh, 440px); overflow: auto;
     overscroll-behavior: contain; padding: 10px 0; background: #fff; white-space: normal;
     border-radius: 0 0 10px 10px; box-shadow: 0 12px 30px #1d1b2e24;
   }
+  .header .inner-menu > ul > li > .inner-category-panel {
+    position: absolute; z-index: 1; inset-block-start: 100%; inset-inline-start: 0;
+  }
+  .header .inner-menu .inner-category-panel .inner-category-panel { position: fixed; z-index: 2; border-radius: 10px; }
+  .header .inner-category-panel .inner-category-toggle i { transform: rotate(-90deg); }
+  .header .inner-category-toggle[data-nav-left] i { transform: rotate(90deg); }
   .header .inner-menu > ul > li > .inner-category-panel[data-align-end] { inset-inline: auto 0; }
 }
 @media (max-width: 1199.98px) {
@@ -153,7 +158,7 @@ input, button, textarea {
   .header .inner-menu.active { visibility: visible; }
   .header .inner-menu > ul { width: min(330px, calc(100% - 36px)); height: 100%; background: #fff; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; position: relative; z-index: 1; overflow: auto; overscroll-behavior: contain; padding: 16px; }
   .header .inner-menu > ul > li > a, .header .inner-category-row > a { display: block; padding: 12px 8px; overflow-wrap: anywhere; }
-  .header .inner-category-row > a { flex: 1; }
+  .header .inner-menu .inner-category-panel ul .inner-category-row > a { padding-inline-start: 36px; }
   .header .inner-category-toggle { min-width: 40px; min-height: 40px; }
   .header .inner-menu .inner-overlay { display: block; position: absolute; inset: 0; background: #0008; }
   .header .inner-menu .inner-mobile-close { display: block; align-self: end; }
@@ -1639,6 +1644,8 @@ input, button, textarea {
     border-radius: 0;
     position: relative;
     z-index: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .section-9 .inner-left .inner-overlay {

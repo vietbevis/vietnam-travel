@@ -38,7 +38,7 @@ block main
             select#customerId(name="customerId" disabled=!!replaceSource)
               option(value="") Tạo khách hàng mới
               each customer in customers
-                option(value=customer._id selected=replaceSource&&replaceSource.cardType==='customer'&&String(customer._id)===replaceSource.ownerId) #{customer.fullName || customer.email} — #{customer.email} — #{customer.phone || ''}
+                option(value=customer._id selected=replaceSource ? replaceSource.cardType==='customer'&&String(customer._id)===replaceSource.ownerId : typeof selectedCustomerId !== 'undefined'&&String(customer._id)===selectedCustomerId) #{customer.fullName || customer.email} — #{customer.email} — #{customer.phone || ''}
           div.ca-grid(data-card-new-customer)
             each field in [{name:'fullName',label:'Họ tên',type:'text',max:60},{name:'email',label:'Email',type:'email',max:254},{name:'phone',label:'Số điện thoại',type:'tel',max:15},{name:'dob',label:'Ngày sinh',type:'date'},{name:'idNumber',label:'Số giấy tờ',type:'text',max:20},{name:'emergencyName',label:'Người liên hệ khẩn cấp',type:'text',max:60},{name:'emergencyPhone',label:'Số liên hệ khẩn cấp',type:'tel',max:15},{name:'bloodType',label:'Nhóm máu',type:'text',max:3},{name:'allergies',label:'Dị ứng',type:'text',max:120}]
               .ca-field

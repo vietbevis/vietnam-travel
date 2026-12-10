@@ -1,4 +1,4 @@
-﻿extends ../layouts/default.pug
+extends ../layouts/default.pug
 include ../mixins/list-pagination.pug
 include ../mixins/admin-list.pug
 
@@ -14,6 +14,9 @@ block main
         if permissions.includes("role-create")
           .inner-button-create
             a(href=`/${pathAdmin}/setting/role/create`) + Tạo mới
+        if permissions.includes("role-trash")
+          .inner-button-trash
+            a(href=`/${pathAdmin}/setting/role/trash` data-list-return) Thùng rác
   .section-6
     .table-2(tabindex="0" aria-label="Danh sách nhóm quyền")
       table

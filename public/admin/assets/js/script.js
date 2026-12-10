@@ -203,7 +203,7 @@ if (categoryForm) {
   categoryForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (button.disabled) return;
-    const { name, parent, position, status, description } = categoryForm.elements;
+    const { name, parent, position, status, description, semanticKey } = categoryForm.elements;
     if (!name.value.trim()) {
       await showTravelNotice("Vui lòng nhập tên danh mục!", "error");
       name.focus();
@@ -224,6 +224,7 @@ if (categoryForm) {
       data.append("position", rawPosition);
       data.append("status", status.value);
       data.append("description", await (window.AdminEditor?.value(description) ?? description.value));
+      if (semanticKey) data.append('semanticKey', semanticKey.value);
       appendAdminImages(categoryForm, data, ['avatar']);
       return { method: listUrl ? "POST" : "PATCH", body: data };
     }, () => {
@@ -632,7 +633,7 @@ if (adminList) {
   });
   for (const checkbox of checkboxes) checkbox.addEventListener("change", updateSelection);
 
-  const resource = { category: "danh mục", tour: "tour", order: "đơn hàng", contact: "liên hệ", account: "tài khoản", role: "nhóm quyền" }[adminList.dataset.resource];
+  const resource = { category: "danh mục", tour: "tour", order: "đơn hàng", contact: "liên hệ", account: "tài khoản", role: "nhóm quyền", user: "khách hàng" }[adminList.dataset.resource];
   const confirmations = {
     delete: { title: "Chuyển " + resource + " vào thùng rác?", message: "Các mục đã chọn sẽ được ẩn khỏi danh sách đang quản lý.", confirmText: "Chuyển vào thùng rác" },
     undo: { title: "Khôi phục " + resource + "?", message: "Các mục đủ điều kiện sẽ xuất hiện lại trong danh sách.", confirmText: "Khôi phục" },

@@ -19,7 +19,8 @@ const landingPages = [
   ['order-trash', '/order/trash'], ['customer-view', '/user/list'], ['card-view', '/card/list'],
   ['card-issue', '/card/issue'], ['card-checkin', '/card/checkin'], ['card-log-view', '/card/log'],
   ['contact-view', '/contact/list'], ['website-view', '/setting/website-info'],
-  ['account-admin-view', '/setting/account-admin/list'], ['role-view', '/setting/role/list']
+  ['account-admin-view', '/setting/account-admin/list'], ['role-view', '/setting/role/list'],
+  ['customer-trash', '/user/trash'], ['account-admin-trash', '/setting/account-admin/trash'], ['role-trash', '/setting/role/trash']
 ];
 
 router.use((req, res, next) => {

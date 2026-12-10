@@ -24,6 +24,9 @@ nav#admin-navigation.sider(aria-label="Điều hướng quản trị")
     if (permissions.includes("customer-view") || permissions.includes("card-view") || permissions.includes("card-issue"))
       li
         a(href=`/${pathAdmin}/user/list`) <i class="fa-solid fa-user"></i> Quản lý khách hàng
+    else if permissions.includes("customer-trash")
+      li
+        a(href=`/${pathAdmin}/user/trash`) <i class="fa-solid fa-trash-can"></i> Thùng rác khách hàng
     if (permissions.includes("card-view"))
       li
         a(href=`/${pathAdmin}/card/list`) <i class="fa-solid fa-address-card"></i> Quản lý thẻ
@@ -41,7 +44,7 @@ nav#admin-navigation.sider(aria-label="Điều hướng quản trị")
         a(href=`/${pathAdmin}/contact/list`) <i class="fa-solid fa-user-group"></i> Thông tin liên hệ
   hr
   ul.inner-menu
-    if permissions.includes("website-view") || permissions.includes("account-admin-view") || permissions.includes("role-view")
+    if permissions.includes("website-view") || permissions.includes("account-admin-view") || permissions.includes("role-view") || permissions.includes("account-admin-trash") || permissions.includes("role-trash")
       li
         a(href=`/${pathAdmin}/setting/list`) <i class="fa-solid fa-gear"></i> Cài đặt chung
     li

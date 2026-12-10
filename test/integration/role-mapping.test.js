@@ -13,7 +13,11 @@ const delegated = [
   'contact-view', 'website-view', 'website-edit', 'account-admin-view',
   'account-admin-create', 'account-admin-edit', 'role-view', 'role-create', 'role-edit'
 ];
-const legacy = permissionList.map(entry => entry.value).filter(value => !delegated.includes(value));
+// G6 trash rights are explicit grants and now legitimately open the settings hub.
+// Keep this fixture about the historical fallback, without those new grants.
+const g6Explicit = ['customer-create', 'customer-edit', 'customer-delete', 'customer-trash', 'customer-restore', 'customer-enroll',
+  'account-admin-trash', 'account-admin-restore', 'role-trash', 'role-restore'];
+const legacy = permissionList.map(entry => entry.value).filter(value => !delegated.includes(value) && !g6Explicit.includes(value));
 const key = 'ADMIN_LEGACY_PERMISSION_FALLBACK';
 const savedGate = process.env[key];
 const savedSecret = process.env.JWT_SECRET;

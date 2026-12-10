@@ -31,6 +31,7 @@ router.use((req, res, next) => {
 router.use(loadPageLocals(settingMiddleware.websiteInfo, true));
 router.use(loadPageLocals(categoryMiddleware.list));
 router.use('/account',require('./account.route'));
+router.use('/account/guest-enrollment', require('./customer-enrollment.route'));
 
 router.use('/', homeRoutes)
 router.use('/tour', tourRoutes)

@@ -6,7 +6,7 @@ const { requirePermission } = require('../../middlewares/admin/permission.middle
 const { asyncRoute, requireObjectId } = require('../../middlewares/http-route.middleware');
 const { upload, storeImages } = require('../../middlewares/admin/image-upload.middleware');
 
-router.get('/list', requirePermission(['website-view', 'account-admin-view', 'role-view']), asyncRoute(settingController.list))
+router.get('/list', requirePermission(['website-view', 'account-admin-view', 'role-view', 'account-admin-trash', 'role-trash']), asyncRoute(settingController.list))
 
 router.get('/website-info', requirePermission('website-view'), asyncRoute(settingController.websiteInfo))
 
@@ -25,6 +25,9 @@ router.patch(
 )
 
 router.get('/account-admin/list', requirePermission('account-admin-view'), asyncRoute(settingController.accountAdminList))
+router.get('/account-admin/trash', requirePermission('account-admin-trash'), asyncRoute(settingController.accountAdminTrash));
+router.patch('/account-admin/restore/:id', requirePermission('account-admin-trash'), requirePermission('account-admin-restore'), requireObjectId, asyncRoute(settingController.accountAdminRestore));
+router.patch('/account-admin/trash/change-multi', requirePermission('account-admin-trash'), requirePermission('account-admin-restore'), asyncRoute(settingController.accountAdminRestoreMulti));
 
 router.get('/account-admin/create', requirePermission('account-admin-create'), asyncRoute(settingController.accountAdminCreate))
 
@@ -52,6 +55,9 @@ router.patch('/account-admin/status/:id/:status', requirePermission('account-adm
 router.patch('/account-admin/delete/:id', requirePermission('account-admin-delete'), requireObjectId, asyncRoute(settingController.accountAdminDelete));
 
 router.get('/role/list', requirePermission('role-view'), asyncRoute(settingController.roleList))
+router.get('/role/trash', requirePermission('role-trash'), asyncRoute(settingController.roleTrash));
+router.patch('/role/restore/:id', requirePermission('role-trash'), requirePermission('role-restore'), requireObjectId, asyncRoute(settingController.roleRestore));
+router.patch('/role/trash/change-multi', requirePermission('role-trash'), requirePermission('role-restore'), asyncRoute(settingController.roleRestoreMulti));
 
 router.get('/role/create', requirePermission('role-create'), asyncRoute(settingController.roleCreate))
 

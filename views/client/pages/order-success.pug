@@ -21,6 +21,9 @@ block main
         if orderDetail.walletHoldReleasedAt
           p.card-alert.card-alert-warning Thời gian giữ chỗ đã hết và số chỗ đã được trả lại. Bạn có thể bắt đầu đơn mới từ giỏ hàng.
         p Ngày đặt: #{orderDetail.createdAtFormat}
+        if orderDetail.guestCustomerId && !orderDetail.customerId
+          p.card-hint Bạn có thể xác minh email trong phiên đặt tour này trước khi nhờ nhân viên chuyển hồ sơ thành thành viên.
+          a.card-btn.card-btn-outline(href="/account/guest-enrollment") Xác minh hồ sơ khách
         if orderDetail.paymentMethod === 'bank' && orderDetail.paymentStatus === 'unpaid' && orderDetail.status !== 'cancel'
           +bankTransfer(settingWebsiteInfo, orderDetail)
 

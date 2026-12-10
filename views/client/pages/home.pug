@@ -7,30 +7,31 @@ block main
     .container
       .inner-wrap
         h1.inner-title(
-          data-aos-duration="800" 
+          data-aos-duration="800"
           data-aos="fade-up"
           )
           | Du lịch Châu Á - Khám phá Mỹ, Úc, Âu
           br
           | Đi nơi đâu bạn muốn
         p.inner-desc(
-          data-aos-delay="150" 
-          data-aos-duration="800" 
+          data-aos-delay="150"
+          data-aos-duration="800"
           data-aos="fade-up"
           )
           | Chọn điểm đến, số khách và ngày khởi hành để tìm tour còn chỗ.
         form.inner-form(
-          data-aos-delay="300" 
-          data-aos-duration="800" 
-          data-aos="fade-up" 
-          action="#"
+          data-aos-delay="300"
+          data-aos-duration="800"
+          data-aos="fade-up"
+          action="/search"
+          method="get"
           form-search
           )
           .inner-box.inner-address
             .inner-input-group
               img.inner-icon(src="/assets/images/icon-address.svg")
               input.inner-input(
-                placeholder="Bạn muốn đi đâu?" 
+                placeholder="Tên tour hoặc điểm đến?"
                 type="text"
                 name="locationTo"
                 )
@@ -47,7 +48,7 @@ block main
             .inner-input-group
               img.inner-icon(src="/assets/images/icon-user.svg")
               input.inner-input(
-                placeholder="Số lượng" 
+                placeholder="Số lượng"
                 type="text"
                 readonly
                 )
@@ -82,8 +83,8 @@ block main
 
   // Section 2
   .section-2(
-    data-aos-delay="450" 
-    data-aos-duration="800" 
+    data-aos-delay="450"
+    data-aos-duration="800"
     data-aos="fade-up"
     )
     .container
@@ -108,12 +109,12 @@ block main
   .section-3
     .container
       h2.box-title(
-        data-aos-duration="800" 
+        data-aos-duration="800"
         data-aos="fade-up"
         ) Khuyến Mại Bùng Nổ - Đánh Tan Nóng Bức
       .swiper.swiper-section-3(
-        data-aos-delay="150" 
-        data-aos-duration="800" 
+        data-aos-delay="150"
+        data-aos-duration="800"
         data-aos="fade-up"
         )
         .swiper-wrapper
@@ -121,21 +122,21 @@ block main
             .inner-item
               a(href="#")
                 img(
-                  alt="" 
+                  alt=""
                   src="/assets/images/banner-1.png"
                   )
           .swiper-slide
             .inner-item
               a(href="#")
                 img(
-                  alt="" 
+                  alt=""
                   src="/assets/images/banner-2.png"
                   )
           .swiper-slide
             .inner-item
               a(href="#")
                 img(
-                  alt="" 
+                  alt=""
                   src="/assets/images/banner-3.png"
                   )
         .swiper-pagination
@@ -145,12 +146,12 @@ block main
   .section-4
     .container
       h2.box-title(
-        data-aos-duration="800" 
+        data-aos-duration="800"
         data-aos="fade-up"
         ) Tour Trong Nước
       .inner-wrap(
-        data-aos-delay="150" 
-        data-aos-duration="800" 
+        data-aos-delay="150"
+        data-aos-duration="800"
         data-aos="fade-up"
         )
         each item in tourListSection4
@@ -165,14 +166,14 @@ block main
 
   // Section 5
   .section-5(
-    data-aos-duration="800" 
+    data-aos-duration="800"
     data-aos="fade-up"
     )
     .container
       .inner-image
         a(href="#")
           img(
-            alt="" 
+            alt=""
             src="/assets/images/banner-4.png"
             )
   // End Section 5
@@ -185,14 +186,14 @@ block main
 
   // Section 7
   .section-5(
-    data-aos-duration="800" 
+    data-aos-duration="800"
     data-aos="fade-up"
     )
     .container
       .inner-image
         a(href="#")
           img(
-            alt="" 
+            alt=""
             src="/assets/images/banner-5.png"
             )
   // End Section 7

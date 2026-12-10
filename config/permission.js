@@ -98,7 +98,17 @@ module.exports.permissionList.push(
   { label: 'Xem hồ sơ khách hàng', value: 'customer-view' },
   { label: 'Xóa liên hệ', value: 'contact-delete' },
   { label: 'Xóa tài khoản quản trị', value: 'account-admin-delete' },
-  { label: 'Xóa nhóm quyền', value: 'role-delete' }
+  { label: 'Xóa nhóm quyền', value: 'role-delete' },
+  { label: 'Thêm hồ sơ khách hàng', value: 'customer-create' },
+  { label: 'Sửa hồ sơ khách hàng', value: 'customer-edit' },
+  { label: 'Xóa hồ sơ khách hàng', value: 'customer-delete' },
+  { label: 'Thùng rác khách hàng', value: 'customer-trash' },
+  { label: 'Khôi phục khách hàng', value: 'customer-restore' },
+  { label: 'Xác minh và chuyển thành viên', value: 'customer-enroll' },
+  { label: 'Thùng rác tài khoản quản trị', value: 'account-admin-trash' },
+  { label: 'Khôi phục tài khoản quản trị', value: 'account-admin-restore' },
+  { label: 'Thùng rác nhóm quyền', value: 'role-trash' },
+  { label: 'Khôi phục nhóm quyền', value: 'role-restore' }
 );
 module.exports.customerListPermissions = ['customer-view', 'card-view', 'card-issue'];
 module.exports.hasPermission = (permissions, value) => Array.isArray(permissions) && (

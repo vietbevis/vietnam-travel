@@ -96,6 +96,10 @@ function saveCategory(editing) {
     const refusal = await writeWithFormImages(req, () => withCategoryWrite(async session => {
       const invalidParent = await validateParent(data.parent, id, session);
       if (invalidParent) return [400, invalidParent];
+      if (data.semanticKey) {
+        const assigned = await Category.exists({ semanticKey: data.semanticKey, ...(id ? { _id: { $ne: id } } : {}) }).session(session);
+        if (assigned) return [409, 'Nhóm hiển thị trang chủ đã được gán cho danh mục khác (có thể trong thùng rác). Hãy bỏ cấu hình cũ trước.'];
+      }
       const position = data.position === "" ? await Category.countDocuments({}, { session }) + 1 : data.position;
       const fields = { ...data, position };
       if (editing) {

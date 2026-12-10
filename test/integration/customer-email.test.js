@@ -128,6 +128,39 @@ it('requires both OTPs, changes only the normalized address, and invalidates exi
   assert.equal((await post('/account/card-lock/confirm', { email: newEmail, otp: code(newEmail, /khóa thẻ/) })).status, 200);
 });
 
+it('guest contact duplicates cannot suppress a member lost-card OTP or claim the member identity', async () => {
+  const guests = await Customer.create([
+    { fullName: 'Guest duplicate', email: oldEmail, customerKind: 'guest', source: 'admin' },
+    { fullName: 'Guest duplicate normalized', email: '  ' + oldEmail.toUpperCase() + '  ', customerKind: 'guest', source: 'admin' }
+  ]);
+  await post('/account/card-lock/otp', { email: oldEmail });
+  for (let attempt = 0; attempt < 20 && !messages.some(message => /khóa thẻ/.test(message.subject)); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const sent = messages.find(message => /khóa thẻ/.test(message.subject));
+  assert.ok(sent, 'a unique member must receive lost-card OTP even when unverified guests supplied the same email');
+  const row = await Forgot.findOne({ purpose: 'customer-card-lock', customerId: owner.id }).lean();
+  assert.ok(row);
+  assert.equal((await post('/account/card-lock/confirm', { email: oldEmail, otp: code(oldEmail, /khóa thẻ/) })).status, 200);
+  assert.equal((await Card.findById(card.id)).status, 'locked');
+  for (const guest of guests) assert.equal((await Customer.findById(guest.id)).customerKind, 'guest');
+});
+
+it('guest contact duplicates at either email cannot block a card-and-dual-OTP verified member email change', async () => {
+  const guests = await Customer.create([
+    { fullName: 'Guest old contact', email: oldEmail, customerKind: 'guest', source: 'admin' },
+    { fullName: 'Guest new contact', email: newEmail, customerKind: 'guest', source: 'admin' }
+  ]);
+  const cookie = await login();
+  const intentId = await start(cookie);
+  const result = await post(endpoint + 'confirm', { intentId, oldOtp: code(oldEmail, /đổi email/), newOtp: code(newEmail, /đổi email/) }, cookie);
+  assert.equal(result.status, 200, JSON.stringify(result.data));
+  assert.equal((await Customer.findById(owner.id)).email, newEmail);
+  assert.equal((await Customer.findById(guests[0].id)).email, oldEmail);
+  assert.equal((await Customer.findById(guests[1].id)).email, newEmail);
+  assert.equal((await Customer.findById(owner.id)).totalSpent, owner.totalSpent);
+});
+
 it('requires same-origin current session, destination, dedicated card proof and the same session to confirm', async () => {
   const cookie = await login();
   const secondSession = await login();

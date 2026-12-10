@@ -1,0 +1,48 @@
+form.box-filter(method="get" action=listingAction data-tour-filter)
+  input(type="hidden" name="sort" value=sortKey)
+  .inner-head
+    .inner-title Bộ Lọc
+    i.fa-solid.fa-filter(aria-hidden="true")
+  .inner-body
+    .inner-group
+      label.inner-label(for="tour-q") Tên tour
+      input#tour-q(type="search" name="q" value=filters.q maxlength="200" placeholder="Nhập tên tour" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:4px")
+    .inner-group
+      label.inner-label(for="tour-from") Điểm đi
+      select#tour-from(name="locationFrom")
+        option(value="") -- Chọn điểm đi --
+        if filters.locationFrom && !cityList.some(item => item.id === filters.locationFrom)
+          option(value=filters.locationFrom selected) Điểm đi đã chọn
+        each item in cityList
+          option(value=item.id selected=(filters.locationFrom === item.id))= item.name
+    .inner-group
+      label.inner-label(for="tour-to") Điểm đến
+      select#tour-to(name="locationTo")
+        option(value="") -- Chọn điểm đến --
+        if filters.locationTo && !cityList.some(item => item.name === filters.locationTo)
+          option(value=filters.locationTo selected)= filters.locationTo
+        each item in cityList
+          option(value=item.name selected=(filters.locationTo === item.name))= item.name
+    .inner-group
+      label.inner-label(for="tour-day") Ngày khởi hành
+      input#tour-day(type="date" name="departureDate" value=filters.departureDate)
+    .inner-group
+      .inner-label Số Lượng Hành Khách
+      .inner-input-list
+        each passenger in [{ name: 'stockAdult', label: 'Người lớn' }, { name: 'stockChildren', label: 'Trẻ em' }, { name: 'stockBaby', label: 'Em bé' }]
+          .inner-input-item
+            label.inner-label(for=`tour-${passenger.name}`)= passenger.label
+            input(id=`tour-${passenger.name}` value=(filters[passenger.name] || '0') type="number" name=passenger.name min="0" step="1")
+    .inner-group
+      label.inner-label(for="tour-price") Mức giá
+      - const priceOptions = [['0-999999', 'Dưới 1tr'], ['1000000-3000000', 'Từ 1tr đến 3tr'], ['3000000-6000000', 'Từ 3tr đến 6tr'], ['6000000-10000000', 'Từ 6tr đến 10tr'], ['10000000-1000000000', 'Trên 10tr']]
+      select#tour-price(name="price")
+        option(value="") -- Chọn khoảng giá --
+        if filters.price && !priceOptions.some(item => item[0] === filters.price)
+          option(value=filters.price selected)= filters.price
+        each item in priceOptions
+          option(value=item[0] selected=(filters.price === item[0]))= item[1]
+    .inner-group
+      button.inner-button(type="submit") Áp Dụng
+    .inner-group
+      a(href=listingAction) Xóa bộ lọc

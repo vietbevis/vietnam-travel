@@ -43,7 +43,7 @@ mixin listCheck(id, label)
   input.inner-check(type="checkbox" aria-label=`Chọn ${label}` check-item=id data-list-check)
 
 mixin listAction(url, action, label, icon, buttonClass, legacy)
-  button(type="button" class=buttonClass data-list-action=action data-api=url aria-label=label)&attributes(legacy || {})
+  button(type="button" class=buttonClass data-list-action=action data-api=url aria-label=label title=label)&attributes(legacy || {})
     i(class=icon aria-hidden="true")
 
 mixin listReset(url)

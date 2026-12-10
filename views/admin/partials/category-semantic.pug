@@ -1,0 +1,7 @@
+.inner-group
+  label.inner-label(for="semanticKey") Nhóm hiển thị trang chủ
+  select#semanticKey(name="semanticKey")
+    option(value="") Không gán nhóm
+    option(value="domestic" selected=(typeof categoryDetail !== 'undefined' && categoryDetail.semanticKey === 'domestic')) Tour trong nước
+    option(value="foreign" selected=(typeof categoryDetail !== 'undefined' && categoryDetail.semanticKey === 'foreign')) Tour nước ngoài
+  p Mỗi nhóm dùng một danh mục. Danh mục và các cấp cha cần hoạt động để hiện trên trang chủ.

@@ -1,0 +1,37 @@
+if listErrors.length
+  .travel-empty(role="alert")
+    each message in listErrors
+      p= message
+.inner-info-2
+  .inner-sort
+    .inner-label Sắp xếp:
+    .inner-list
+      each sort in [{ key: 'price_asc', label: 'Giá tăng dần', icon: 'fa-square-caret-up' }, { key: 'price_desc', label: 'Giá giảm dần', icon: 'fa-square-caret-down' }, { key: 'discount_desc', label: 'Khuyến Mại Hot', icon: 'fa-tag' }, { key: 'views_desc', label: 'Xem Nhiều', icon: 'fa-eye' }]
+        form(method="get" action=listingAction style="display:contents")
+          each pair in filterEntries
+            input(type="hidden" name=pair[0] value=pair[1])
+          button(type="submit" name="sort" value=sort.key class=(sortKey === sort.key ? 'active' : '') aria-pressed=(sortKey === sort.key ? 'true' : 'false'))
+            = sort.label
+            i.fa-solid(class=sort.icon aria-hidden="true")
+  .inner-count-record
+    | Tất cả:
+    b #{totalTour} Tour
+  button.inner-filter-mobile(type="button")
+    span.inner-title Bộ Lọc
+    i.fa-solid.fa-filter(aria-hidden="true")
+.inner-list-tour
+  each item in tourList
+    +product-item(item)
+  else
+    p.travel-empty Không tìm thấy tour phù hợp với nội dung tìm kiếm.
+if totalPages > 1
+  nav.box-pagination(aria-label="Phân trang tour")
+    form(method="get" action=listingAction style="display:contents")
+      each pair in pagingEntries
+        input(type="hidden" name=pair[0] value=pair[1])
+      button(type="submit" name="page" value="1" disabled=(page === 1) aria-label="Trang đầu")
+        i.fa-solid.fa-angles-left(aria-hidden="true")
+      each number in pageNumbers
+        button(type="submit" name="page" value=number class=(page === number ? 'active' : '') aria-current=(page === number ? 'page' : undefined))= number
+      button(type="submit" name="page" value=totalPages disabled=(page === totalPages) aria-label="Trang cuối")
+        i.fa-solid.fa-angles-right(aria-hidden="true")

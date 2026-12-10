@@ -29,16 +29,18 @@ module.exports.dashboard = async (req, res) => {
   }
   const canReadCard = req.permissions?.includes('card-view');
   const canReadOrders = req.permissions?.includes('order-view');
-  const [finance, totalAdmin, totalUser, totalOrder, cards, orders] = await Promise.all([
+  const [finance, totalAdmin, totalUser, totalOrder, cards, orders, guestUsers, memberUsers] = await Promise.all([
     revenue(year, month, canReadCard),
     Account.countDocuments({ deleted: false }),
     Customer.countDocuments({ deleted: { $ne: true } }),
     Order.countDocuments(),
     canReadCard ? cardStats() : null,
-    canReadOrders ? latestOrders() : null
+    canReadOrders ? latestOrders() : null,
+    Customer.countDocuments({ deleted: { $ne: true }, customerKind: 'guest' }),
+    Customer.countDocuments({ deleted: { $ne: true }, customerKind: { $ne: 'guest' } })
   ]);
   res.render('admin/pages/dashboard', {
-    pageTitle: 'Tổng quan', overview: { totalAdmin, totalUser, totalOrder }, finance,
+    pageTitle: 'Tổng quan', overview: { totalAdmin, totalUser, totalOrder, guestUsers, memberUsers }, finance,
     selectedMonth: monthValue(finance.period), paymentMethods: paymentMethod.filter(item => item.value !== 'momo'),
     ...(cards ? { cardStats: cards } : {}), orders
   });

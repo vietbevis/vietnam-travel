@@ -125,6 +125,10 @@ async function seedFixtures() {
       hash, domain, actor
     });
   }
+  if (process.env.G6_ACCEPTANCE === '1') {
+    fixture.g6 = await require('./acceptance-g6-seed.cjs')({ Category, Tour, City, Customer, Order,
+      Card: model('card'), common, city, actor });
+  }
   return fixture;
 }
 
@@ -150,6 +154,12 @@ function mockServices(fixture) {
     mailbox.slice().reverse().map(item => [item.to, item.subject, item.body].join('\n')).join('\n\n') ||
     'Hop thu fixture chua co thu.'));
   app.get('/fixture-ids', (req, res) => res.json(fixture));
+  if (process.env.G6_ACCEPTANCE === '1' && fixture.g6) {
+    // Test-only session injection; production routes never mount this mock service.
+    app.get('/fixture-g6-member-session', (req, res) => res.json({
+      token: require('jsonwebtoken').sign({ customerId: fixture.g6.customerId, cardId: fixture.g6.cardId }, process.env.JWT_SECRET, { expiresIn: '1h' })
+    }));
+  }
 
   const cloudinary = require('../helpers/cloudinary.helper');
   const storeMockImage = (bytes, folder) => {

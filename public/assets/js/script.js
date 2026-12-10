@@ -12,15 +12,33 @@ if (buttonMenuMobile) {
   const mobile = matchMedia("(max-width: 991.98px)");
   const toggles = menu.querySelectorAll("[data-nav-toggle]");
   const panelFor = toggle => document.getElementById(toggle.getAttribute("aria-controls"));
+  const positionPanel = toggle => {
+    const panel = panelFor(toggle);
+    panel.style.removeProperty("left");
+    panel.style.removeProperty("top");
+    panel.removeAttribute("data-align-end");
+    toggle.removeAttribute("data-nav-left");
+    if (mobile.matches) return;
+    if (panel.parentElement.parentElement === list) {
+      if (panel.getBoundingClientRect().right > innerWidth - 8) panel.setAttribute("data-align-end", "");
+      return;
+    }
+    const anchor = panel.previousElementSibling.getBoundingClientRect();
+    const bounds = panel.getBoundingClientRect();
+    const left = anchor.right + bounds.width <= innerWidth - 8
+      ? anchor.right - 1
+      : anchor.left - bounds.width + 1;
+    panel.style.left = Math.max(8, Math.min(left, innerWidth - bounds.width - 8)) + "px";
+    panel.style.top = Math.max(8, Math.min(anchor.top, innerHeight - bounds.height - 8)) + "px";
+    toggle.toggleAttribute("data-nav-left", left < anchor.left);
+  };
   const setPanel = (toggle, open) => {
     if (!toggle) return;
     const panel = panelFor(toggle);
     toggle.setAttribute("aria-expanded", String(open));
     panel.hidden = !open;
-    if (open) {
-      panel.removeAttribute("data-align-end");
-      if (panel.getBoundingClientRect().right > innerWidth - 8) panel.setAttribute("data-align-end", "");
-    } else {
+    if (open) positionPanel(toggle);
+    else {
       panel.querySelectorAll('[data-nav-toggle][aria-expanded="true"]').forEach(child => {
         child.setAttribute("aria-expanded", "false");
         panelFor(child).hidden = true;
@@ -69,6 +87,7 @@ if (buttonMenuMobile) {
       else if (more.hidden && focused === moreToggle) target = list.querySelector("a");
       if (!target.closest("[hidden]")) target.focus({ preventScroll: true });
     }
+    menu.querySelectorAll('[data-nav-toggle][aria-expanded="true"]').forEach(positionPanel);
   }
   function requestFit() {
     cancelAnimationFrame(frame);
@@ -94,18 +113,21 @@ if (buttonMenuMobile) {
   toggles.forEach(toggle => {
     const item = toggle.closest("li");
     toggle.addEventListener("click", () => setPanel(toggle, panelFor(toggle).hidden));
-    if (item.matches("[data-nav-category]")) {
-      item.addEventListener("pointerenter", event => {
-        if (event.pointerType === "mouse" && !mobile.matches && item.parentElement === list) setPanel(toggle, true);
-      });
-      item.addEventListener("pointerleave", () => {
-        if (!mobile.matches && item.parentElement === list && !panelFor(toggle).contains(document.activeElement)) setPanel(toggle, false);
-      });
-    }
+    item.addEventListener("pointerenter", event => {
+      if (event.pointerType === "mouse" && !mobile.matches) setPanel(toggle, true);
+    });
+    item.addEventListener("pointerleave", event => {
+      if (event.pointerType === "mouse" && !mobile.matches) setPanel(toggle, false);
+    });
     item.addEventListener("focusout", event => {
       if (event.relatedTarget && !item.contains(event.relatedTarget)) setPanel(toggle, false);
     });
   });
+  menu.addEventListener("scroll", event => {
+    if (!mobile.matches && event.target.matches(".inner-category-panel")) {
+      event.target.querySelectorAll('[data-nav-toggle][aria-expanded="true"]').forEach(toggle => setPanel(toggle, false));
+    }
+  }, true);
   document.addEventListener("click", event => {
     toggles.forEach(toggle => {
       if (!toggle.closest("li").contains(event.target)) setPanel(toggle, false);
@@ -395,9 +417,9 @@ if (orderForm) {
   const submitButton = orderForm.querySelector('button[type="submit"]');
   let submitting = false;
   const itemKey = item => JSON.stringify([
-    item.tourId, item.locationFrom, item.quantityAdult, item.quantityChildren, item.quantityBaby
+    String(item.tourId).toLowerCase(), String(item.locationFrom).toLowerCase(), item.quantityAdult, item.quantityChildren, item.quantityBaby
   ]);
-  const readCart = () => JSON.parse(localStorage.getItem("cart") || "[]");
+  const readCart = () => TravelCart.parse(localStorage.getItem("cart"));
 
   function setBusy(value) {
     submitting = submitButton.disabled = value;
@@ -477,9 +499,17 @@ if (orderForm) {
     try {
       pending = readPending();
       if (pending && await recoverOrder(pending)) return;
+      if (!window.TravelCartUI.isReady()) {
+        feedback.textContent = "Đang kiểm tra giỏ hàng hoặc chưa tải được dữ liệu mới nhất. Hãy thử lại.";
+        return;
+      }
+      if (readCart().some(item => item.checked && !item.available)) {
+        feedback.textContent = "Có tour không thể đặt. Vui lòng kiểm tra cảnh báo trong giỏ hàng.";
+        return;
+      }
       const items = readCart().filter(item => item.checked && item.quantityAdult + item.quantityChildren + item.quantityBaby > 0)
-        .map(({ tourId, locationFrom, quantityAdult, quantityChildren, quantityBaby }) =>
-          ({ tourId, locationFrom, quantityAdult, quantityChildren, quantityBaby }));
+        .map(({ tourId, locationFrom, quantityAdult, quantityChildren, quantityBaby, priceNewAdult, priceNewChildren, priceNewBaby }) =>
+          ({ tourId, locationFrom, quantityAdult, quantityChildren, quantityBaby, expectedPrices: [priceNewAdult, priceNewChildren, priceNewBaby] }));
       if (!items.length) {
         feedback.textContent = "Vui lòng chọn ít nhất một tour.";
         return;
@@ -514,7 +544,7 @@ if (orderForm) {
         });
       } else {
         feedback.textContent = data.message || "Không thể hoàn tất lần đặt tour này.";
-        if (data.errorCode === "OUT_OF_STOCK") drawCart();
+        if (["OUT_OF_STOCK", "PRICE_CHANGED", "INVALID_TOUR"].includes(data.errorCode)) void drawCart();
       }
     } catch {
       try {
@@ -562,7 +592,7 @@ if (alertTime) {
 
 // Box Filter
 const boxFilter = document.querySelector(".box-filter");
-if (boxFilter) {
+if (boxFilter && !boxFilter.matches("[data-tour-filter]")) {
   const url = new URL(`${window.location.origin}/search`);
 
   const buttonApply = boxFilter.querySelector(".inner-button");
@@ -772,12 +802,20 @@ if (buttonAddToCart) {
         quantityChildren: quantityChildren,
         quantityBaby: quantityBaby,
         locationFrom: locationFrom,
-        checked: true
+        checked: true,
+        priceNewAdult: Number(inputStockAdult.getAttribute("price")),
+        priceNewChildren: Number(inputStockChildren.getAttribute("price")),
+        priceNewBaby: Number(inputStockBaby.getAttribute("price")),
+        stockAdult: Number(inputStockAdult.max),
+        stockChildren: Number(inputStockChildren.max),
+        stockBaby: Number(inputStockBaby.max)
       };
 
-      const cart = JSON.parse(localStorage.getItem("cart"));
+      let cart;
+      try { cart = TravelCart.parse(localStorage.getItem("cart")); }
+      catch { showTravelNotice("Chưa đọc được giỏ hàng. Dữ liệu đã được giữ nguyên.", "error"); return; }
 
-      const indexItemExist = cart.findIndex(item => item.tourId == tourId);
+      const indexItemExist = cart.findIndex(item => TravelCart.key(item) === TravelCart.key(cartItem));
       if (indexItemExist != -1) {
         cart[indexItemExist] = cartItem;
       } else {
@@ -801,290 +839,17 @@ if (!cart) {
 // Mini Cart
 const miniCart = document.querySelector("[mini-cart]");
 if (miniCart) {
-  const cart = JSON.parse(localStorage.getItem("cart"));
-  miniCart.innerHTML = cart.length;
+  try {
+    const cart = TravelCart.parse(localStorage.getItem("cart"));
+    miniCart.textContent = cart.length;
+  } catch { miniCart.textContent = "!"; }
 }
 // End Mini Cart
 
 // Page Cart
-const drawCart = () => {
-  const cart = localStorage.getItem("cart");
-
-  fetch(`/cart/detail`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
-    body: cart
-  })
-    .then(res => res.json())
-    .then(data => {
-      if (localStorage.getItem("cart") !== cart) return;
-      if (data.code == "success") {
-        // Hiển thị các item
-        const htmlCart = data.cart.map(item => `
-          <div class="inner-tour-item">
-            <div class="inner-actions">
-              <button class="inner-delete" button-delete tour-id="${item.tourId}" aria-label="Bỏ tour khỏi giỏ">
-                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-              </button>
-              <input 
-                class="inner-check" 
-                type="checkbox" aria-label="Chọn tour để đặt" ${item.checked ? 'checked' : ''}
-                input-check
-                tour-id="${item.tourId}"
-              >
-            </div>
-            <div class="inner-product">
-              <div class="inner-image">
-                <a href="/tour/detail/${item.slug}">
-                  <img alt="" src="${item.avatar}">
-                </a>
-              </div>
-              <div class="inner-content">
-                <div class="inner-title">
-                  <a href="/tour/detail/${item.slug}">
-                    ${item.name}
-                  </a>
-                </div>
-                <div class="inner-meta">
-                  <div class="inner-meta-item">Ngày Khởi Hành: <b>${item.departureDateFormat}</b>
-                  </div>
-                  <div class="inner-meta-item">Khởi Hành Tại: <b>${item.locationFromName}</b>
-                  </div>
-                  <div class="inner-meta-item">
-                    Chỗ còn hiện tại:
-                    <b>
-                      Người lớn ${item.stockAdult},
-                      Trẻ em ${item.stockChildren},
-                      Em bé ${item.stockBaby}
-                    </b>
-                  </div>
-
-                  ${item.quantityAdult > item.stockAdult ||
-            item.quantityChildren > item.stockChildren ||
-            item.quantityBaby > item.stockBaby
-            ? `<div style="color:#dc2626;font-weight:600">
-                          Số khách đã chọn vượt số chỗ còn lại.
-                          Vui lòng điều chỉnh số lượng.
-                        </div>`
-            : ""}
-                </div>
-              </div>
-            </div>
-            <div class="inner-quantity">
-              <label class="inner-label">Số Lượng Hành Khách</label>
-              <div class="inner-list">
-                <div class="inner-item">
-                  <div class="inner-item-label">Người lớn:</div>
-                  <div class="inner-item-input">
-                    <input 
-                      value="${item.quantityAdult}" 
-                      min="0"
-                      max="${item.stockAdult}" step="1"
-                      type="number"
-                      input-quantity="quantityAdult"
-                      tour-id="${item.tourId}"
-                    >
-                  </div>
-                  <div class="inner-item-price">
-                    <span>${item.quantityAdult}</span>
-                    <span>x</span>
-                    <span class="inner-highlight">
-                      ${item.priceNewAdult.toLocaleString("vi-VN")}
-                    </span>
-                  </div>
-                </div>
-                <div class="inner-item">
-                  <div class="inner-item-label">Trẻ em:</div>
-                  <div class="inner-item-input">
-                    <input 
-                      value="${item.quantityChildren}" 
-                      min="0"
-                      max="${item.stockChildren}" step="1"
-                      type="number"
-                      input-quantity="quantityChildren"
-                      tour-id="${item.tourId}"
-                    >
-                  </div>
-                  <div class="inner-item-price">
-                    <span>${item.quantityChildren}</span>
-                    <span>x</span>
-                    <span class="inner-highlight">
-                      ${item.priceNewChildren.toLocaleString("vi-VN")}
-                    </span>
-                  </div>
-                </div>
-                <div class="inner-item">
-                  <div class="inner-item-label">Em bé:</div>
-                  <div class="inner-item-input">
-                    <input 
-                      value="${item.quantityBaby}" 
-                      min="0"
-                      max="${item.stockBaby}" step="1"
-                      type="number"
-                      input-quantity="quantityBaby"
-                      tour-id="${item.tourId}"
-                    >
-                  </div>
-                  <div class="inner-item-price">
-                    <span>${item.quantityBaby}</span>
-                    <span>x</span>
-                    <span class="inner-highlight">
-                      ${item.priceNewBaby.toLocaleString("vi-VN")}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        `);
-
-        const cartList = document.querySelector("[cart-list]");
-        cartList.innerHTML = htmlCart.join("");
-        // Hết Hiển thị các item
-
-        // Cập nhật lại giỏ hàng
-        localStorage.setItem("cart", JSON.stringify(data.cart));
-        miniCart.innerHTML = data.cart.length;
-        // Hết Cập nhật lại giỏ hàng
-
-        // Tính tổng tiền
-        const subTotalPrice = data.cart.reduce((sum, item) => {
-          if (item.checked) {
-            return sum + ((item.priceNewAdult * item.quantityAdult) + (item.priceNewChildren * item.quantityChildren) + (item.priceNewBaby * item.quantityBaby));
-          } else {
-            return sum;
-          }
-        }, 0);
-        // Giảm theo hạng thành viên (máy chủ vẫn tính lại khi tạo đơn)
-        const discountPercent = parseInt(document.querySelector("[page-cart]")?.getAttribute("data-discount-percent")) || 0;
-        const discount = Math.round(subTotalPrice * discountPercent / 100);
-        const totalPrice = subTotalPrice - discount;
-
-        const cartSubTotal = document.querySelector("[cart-sub-total]");
-        cartSubTotal.innerHTML = subTotalPrice.toLocaleString("vi-VN");
-
-        const cartTotal = document.querySelector("[cart-total]");
-        cartTotal.innerHTML = totalPrice.toLocaleString("vi-VN");
-
-        const cartDiscount = document.querySelector("[cart-discount]");
-        if (cartDiscount) cartDiscount.innerHTML = discount.toLocaleString("vi-VN");
-        // Hết Tính tổng tiền
-
-        // Sự kiện cập nhật số lượng
-        const listInputQuantity = document.querySelectorAll(
-          "[input-quantity]"
-        );
-
-        listInputQuantity.forEach(input => {
-          input.addEventListener("change", () => {
-            const tourId = input.getAttribute("tour-id");
-            const name = input.getAttribute("input-quantity");
-
-            const quantity = readPassengerQuantity(
-              input.value,
-              input.max
-            );
-
-            if (quantity === null) {
-              showTravelNotice(
-                `Số lượng không hợp lệ hoặc vượt tồn kho. ` +
-                `Tối đa: ${input.max} chỗ.`
-              );
-              drawCart();
-              return;
-            }
-
-            const cart = JSON.parse(
-              localStorage.getItem("cart") || "[]"
-            );
-
-            const itemUpdate = cart.find(
-              item => item.tourId === tourId
-            );
-
-            if (!itemUpdate) {
-              drawCart();
-              return;
-            }
-
-            const updated = {
-              ...itemUpdate,
-              [name]: quantity
-            };
-
-            const totalPassengers =
-              updated.quantityAdult +
-              updated.quantityChildren +
-              updated.quantityBaby;
-
-            if (totalPassengers === 0) {
-              showTravelNotice("Mỗi tour phải có ít nhất một hành khách!");
-              drawCart();
-              return;
-            }
-
-            itemUpdate[name] = quantity;
-
-            localStorage.setItem(
-              "cart",
-              JSON.stringify(cart)
-            );
-
-            drawCart();
-          });
-        });
-        // Hết Sự kiện cập nhật số lượng
-
-        // Sự kiện xóa item
-        const listButtonDelete = document.querySelectorAll("[button-delete]");
-        listButtonDelete.forEach(button => {
-          button.addEventListener("click", async () => {
-            const tourId = button.getAttribute("tour-id");
-            if (button.disabled) return;
-            button.disabled = true;
-            try {
-              if (!await confirmTravelAction({
-                title: "Bỏ tour khỏi giỏ?",
-                message: "Bạn có thể thêm lại tour từ trang chi tiết.",
-                confirmText: "Bỏ tour"
-              })) return;
-              const cart = JSON.parse(localStorage.getItem("cart") || "[]");
-              localStorage.setItem("cart", JSON.stringify(cart.filter(tour => tour.tourId !== tourId)));
-              drawCart();
-            } catch {
-              showTravelNotice("Không thể cập nhật giỏ hàng.", "error");
-            } finally {
-              button.disabled = false;
-            }
-          })
-        })
-        // Hết Sự kiện xóa item
-
-        // Sự kiện check item
-        const listInputCheck = document.querySelectorAll("[input-check]");
-        listInputCheck.forEach(input => {
-          input.addEventListener("change", () => {
-            const checked = input.checked;
-            const tourId = input.getAttribute("tour-id");
-
-            const cart = JSON.parse(localStorage.getItem("cart"));
-            const itemUpdate = cart.find(item => item.tourId == tourId);
-            itemUpdate.checked = checked;
-            localStorage.setItem("cart", JSON.stringify(cart));
-            drawCart();
-          })
-        })
-        // Hết Sự kiện check item
-      }
-    })
-}
-
-const pageCart = document.querySelector("[page-cart]");
-if (pageCart) {
-  drawCart();
-}
+const drawCart = () => window.TravelCartUI.draw();
+const pageCart = document.querySelector('[page-cart]');
+if (pageCart) void drawCart();
 // End Page Cart
 
 

@@ -37,6 +37,11 @@ block main
           i.fa-solid.fa-chevron-right(aria-hidden="true")
           span= customer.fullName || 'Chưa cung cấp'
     h1.box-title Chi tiết khách hàng
+    .ca-actions.ca-btn-row
+      if permissions.includes('customer-edit')
+        a.ca-btn(href=`/${pathAdmin}/user/edit/${owner}`) Sửa hồ sơ
+      if permissions.includes('customer-delete')
+        button.ca-btn(type="button" data-customer-action=`/${pathAdmin}/user/delete/${owner}` data-confirm="Chuyển hồ sơ vào thùng rác?" data-return=`/${pathAdmin}/user/list`) Xóa hồ sơ
     nav.customer-tabs(aria-label="Các mục hồ sơ khách hàng")
       - const tabIcon = { profile: 'fa-user', orders: 'fa-list-check', wallet: 'fa-wallet', tickets: 'fa-ticket', cards: 'fa-address-card' }
       each entry in tabs
@@ -57,6 +62,12 @@ block main
               = customer.email || 'Chưa cung cấp'
             +customerField('Điện thoại')
               = customer.phone || 'Chưa cung cấp'
+            +customerField('Địa chỉ')
+              = customer.address || 'Chưa cung cấp'
+            +customerField('Ngày sinh')
+              = vietnamDate(customer.dob, 'DD/MM/YYYY') || 'Chưa cung cấp'
+            +customerField('Loại hồ sơ / nguồn')
+              = (customer.customerKind === 'guest' ? 'Vãng lai' : 'Thành viên') + ' · ' + (customer.source === 'checkout' ? 'Đặt tour vãng lai' : customer.source === 'admin' ? 'Quản trị viên tạo' : 'Phát hành thẻ')
             +customerField('Ngày tham gia')
               = vietnamDate(customer.createdAt, 'DD/MM/YYYY') || 'Chưa xác định'
             +customerField('Tài khoản')
@@ -68,13 +79,42 @@ block main
             h2.ca-card-title#customer-membership-title Thành viên và thẻ
           dl.customer-fields
             +customerField('Hạng và chiết khấu')
-              = tier ? tier.label + ' · ' + tier.percent + '%' : 'Chưa xác định'
-            +customerField('Tổng chi tiêu')
+              = customer.customerKind === 'guest' ? 'Chưa là thành viên' : tier ? tier.label + ' · ' + tier.percent + '%' : 'Chưa xác định'
+            +customerField('Chi tiêu dùng tính hạng thẻ')
               +listMoney(customer.totalSpent)
             +customerField('Thẻ hiện hành trên hệ thống')
               +customerCardStatus(current && current.status)
               if current && canReadCard
                 a.customer-card-id(href=`/${pathAdmin}/card/detail/${current.cardId}`)= current.cardId
+          if !current && customer.customerKind !== 'guest' && permissions.includes('card-issue')
+            a.ca-btn(href=`/${pathAdmin}/card/issue?customerId=${owner}`) Phát hành thẻ
+          if customer.customerKind === 'guest' && permissions.includes('customer-enroll')
+            if customer.source === 'admin'
+              p Hồ sơ do nhân viên tạo, chưa có đơn hoặc thẻ: gửi lời mời xác minh email. Lời mời không dùng để liên kết lịch sử đặt tour.
+              form(data-customer-invitation data-api=`/${pathAdmin}/user/enroll-invitation/${owner}`)
+                label(for="customer-invitation-email") Email nhận lời mời
+                input#customer-invitation-email(type="email" name="email" value=customer.email maxlength="254" required)
+                button.ca-btn(type="submit") Gửi lời mời xác minh
+            else
+              p Khách cần xác minh email trên trình duyệt đã đặt đơn tại /account/guest-enrollment.
+            p Mã xác nhận chỉ dùng một lần, có hiệu lực 5 phút.
+            form(data-customer-enroll data-api=`/${pathAdmin}/user/enroll/${owner}`)
+              label(for="customer-enrollment-proof") Mã xác nhận từ khách
+              input#customer-enrollment-proof(type="text" name="proof" pattern="[a-f0-9]{64}" maxlength="64" required autocomplete="off")
+              button.ca-btn(type="submit") Xác minh và đăng ký thành viên
+        if summary
+          section.ca-card
+            h2.ca-card-title Thống kê đơn hàng
+            dl.customer-fields
+              +customerField('Số đơn')
+                = summary.orderCount
+              +customerField('Tổng giá trị đơn')
+                +listMoney(summary.bookedTotal)
+              +customerField('Chi tiêu thống kê đã thanh toán')
+                +listMoney(summary.statisticalSpend)
+            p Theo snapshot thanh toán đã ghi nhận, loại đơn hủy. Độc lập với chi tiêu dùng tính hạng thẻ.
+            if summary.unverifiedPaidCount
+              p #{summary.unverifiedPaidCount} đơn đã thanh toán chưa có snapshot thu tiền hợp lệ, chưa cộng thống kê.
         if snapshot
           section.ca-card.customer-wallet(aria-labelledby="customer-wallet-title")
             .customer-panel-heading
@@ -199,3 +239,5 @@ block main
                 tr.customer-history-empty
                   td(colspan=tab === 'orders' ? 6 : tab === 'wallet' ? 7 : tab === 'tickets' ? 5 : 4) Chưa có dữ liệu.
       +listPagination(history.pagination, history.rows.length, 'Trang lịch sử khách hàng')
+    p.form-status(role="status" data-customer-status)
+    script(src="/admin/assets/js/customer-management.js" defer)
