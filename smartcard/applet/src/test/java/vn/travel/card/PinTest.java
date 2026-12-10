@@ -31,8 +31,11 @@ class PinTest {
             c.assertSw(0x63C0 | i, 0x20, 0, 0, b("000000"));
         }
         c.assertSw(0x63C0, 0x20, 0, 0, b("000000"));
-        c.assertSw(0x6983, 0x20, 0, 0, b(CardHarness.PIN));
-        assertEquals(0, c.ok(0x10, 0, 0, null)[19]);
+        // Thẻ ACTIVE tự khóa khi hết lượt PIN: VERIFY tiếp theo bị chặn bởi trạng thái LOCKED.
+        c.assertSw(0x6985, 0x20, 0, 0, b(CardHarness.PIN));
+        byte[] info = c.ok(0x10, 0, 0, null);
+        assertEquals(0, info[19]);
+        assertEquals(3, info[17]);
     }
 
     @Test

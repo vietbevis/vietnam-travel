@@ -209,3 +209,13 @@ it('rejected reset-pin and cash requests are audit-logged with an error code and
   ]);
   for(const log of logs){assert.equal(log.actorId,admin.id);assert.ok(!/\b\d{6}\b/.test(JSON.stringify(log.detail)));}
 });
+
+it('reset-pin is allowed on a PIN-locked card and re-activates it once confirmed; admin-locked cards stay refused',async()=>{
+  const c=await card({status:'locked',lockSource:'pin',lockedReason:'Nhập sai PIN quá 5 lần'});
+  const page=await fetch(base+'/admin/card/detail/'+c.cardId,{headers:{cookie:'token='+token}});assert.equal(page.status,200);assert.ok((await page.text()).includes('data-card-reset-pin-form'));
+  const opId=await prepared(c);
+  const done=await E.confirmOp({opId,sw:'9000',actorType:'admin',actorId:admin.id});assert.equal(done.ok,true);assert.match(done.result.newPin,/^\d{6}$/);
+  const stored=await Card.findById(c.id);assert.equal(stored.status,'active');assert.equal(stored.isCurrent,true);assert.equal(stored.lockSource,undefined);assert.ok(!stored.lockedReason);
+  assert.equal(await Log.countDocuments({cardId:c.cardId,action:'pin-unlock',result:'success'}),1);
+  const adminLocked=await card({status:'locked',lockSource:'admin'});assert.equal((await reset({cardId:adminLocked.cardId})).http,409);
+});

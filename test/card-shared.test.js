@@ -46,7 +46,9 @@ test('all specified SW values have Vietnamese messages', () => {
   for (const sw of ['9000', '6700', '6982', '6983', '6985', '6986', '6A80', '6A84', '6A86', '6A88', '6D00', '6E00', '6F10', '6F11', '6F20', '6F21']) {
     assert.ok(S.swMessage(sw).length > 0 && !S.swMessage(sw).includes(sw));
   }
-  assert.equal(S.swMessage('63c0'), 'Sai mã PIN, còn 0 lần thử');
+  assert.equal(S.swMessage('63c0'), S.PIN_LOCKED_MESSAGE);
+  assert.equal(S.swMessage('6983'), S.PIN_LOCKED_MESSAGE);
+  assert.match(S.PIN_LOCKED_MESSAGE, /quá 5 lần/);
 });
 test('browser UMD exports usable APDU and UTF8 profile APIs without CommonJS', () => {
   const context = { window: {}, TextEncoder, TextDecoder, Uint8Array };
@@ -54,5 +56,14 @@ test('browser UMD exports usable APDU and UTF8 profile APIs without CommonJS', (
   const browser = context.window.CardShared;
   assert.equal(browser.apdu(browser.INS.GET_PUBLIC_INFO, 0, 0), '8010000000');
   assert.equal(browser.decodeProfile(browser.encodeProfile({ fullName: 'Đức' })).fullName, 'Đức');
-  assert.equal(Object.keys(browser.INS).length, 22);
+  assert.equal(Object.keys(browser.INS).length, 23);
+});
+
+test('lock messages: PIN lock vs plain lock and SAME_PIN text', () => {
+  assert.equal(S.lockMessage({ state: 3, triesRemaining: 0 }), S.PIN_LOCKED_MESSAGE);
+  assert.equal(S.lockMessage({ state: 3, triesRemaining: 5 }), 'Thẻ đang bị khoá.');
+  assert.equal(S.lockMessage({ state: 2, triesRemaining: 0 }), '');
+  assert.equal(S.SAME_PIN_MESSAGE, 'PIN mới phải khác PIN hiện tại.');
+  assert.equal(S.swMessage('63C1'), 'Sai mã PIN, còn 1 lần thử');
+  assert.equal(S.INS.GET_STATUS_PROOF, 0x33);
 });

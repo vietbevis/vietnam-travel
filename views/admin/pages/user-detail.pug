@@ -83,7 +83,7 @@ block main
             +customerField('Chi tiêu dùng tính hạng thẻ')
               +listMoney(customer.totalSpent)
             +customerField('Thẻ hiện hành trên hệ thống')
-              +customerCardStatus(current && current.status)
+              +customerCardStatus(current && current.status, current && current.lockSource)
               if current && canReadCard
                 a.customer-card-id(href=`/${pathAdmin}/card/detail/${current.cardId}`)= current.cardId
           if !current && customer.customerKind !== 'guest' && permissions.includes('card-issue')
@@ -232,7 +232,7 @@ block main
                         if row.isCurrent
                           +historyBadge('Hiện hành', 'blue')
                     td
-                      +customerCardStatus(row.status)
+                      +customerCardStatus(row.status, row.lockSource)
                     td.customer-history-date= vietnamDate(row.activatedAt || row.issuedAt) || 'Chưa xác định'
                     td.customer-history-date= vietnamDate(row.revokedAt) || '—'
               else

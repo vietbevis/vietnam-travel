@@ -26,6 +26,7 @@ if (loginForm) {
         if (!client) throw new Error('Không kết nối được Card Agent.');
         const info = await client.openSession();
         if (info.state === 0) throw new Error('Thẻ chưa được phát hành. Hãy cắm thẻ nhân viên đã kích hoạt.');
+        if (info.state === 3 && info.cardType === 2 && window.CardShared) throw new Error(window.CardShared.lockMessage(info));
         if (info.state !== 2 || info.cardType !== 2) throw new Error('Thẻ nhân viên không hợp lệ hoặc đã bị khoá/thu hồi.');
         let pin, newPin, confirmation;
         try {
@@ -40,7 +41,7 @@ if (loginForm) {
             catch (error) { if (!error || error.sw !== '6985') throw error; }
             for (;;) {
               // PIN yếu (kể cả ngày sinh DDMMYY) / nhập lại không khớp: giữ modal và yêu cầu nhập lại ngay trong modal.
-              newPin = await client.askPin('Đặt PIN mới (không dùng mã yếu hoặc ngày sinh)', { validate: value => shared && shared.isWeakPin(value, dob) ? weakHint : '' });
+              newPin = await client.askPin('Đặt PIN mới (không dùng mã yếu hoặc ngày sinh)', { validate: value => value === pin ? 'PIN mới phải khác PIN hiện tại.' : shared && shared.isWeakPin(value, dob) ? weakHint : '' });
               const firstPin = newPin;
               confirmation = await client.askPin('Nhập lại PIN mới', { validate: value => value !== firstPin ? 'PIN nhập lại không khớp. Vui lòng nhập lại.' : '' });
               if (newPin !== confirmation) throw new Error('PIN xác nhận không khớp. Hãy thử đăng nhập lại.');
@@ -64,6 +65,7 @@ if (loginForm) {
       const fallback = {
         PIN_CANCELLED:'Đã huỷ nhập PIN.',
         WEAK_PIN:'PIN mới quá yếu. Hãy chọn mã khác rồi đăng nhập lại.',
+        SAME_PIN:'PIN mới phải khác PIN hiện tại.',
         CARD_AUTH_INVALID:'Thẻ không hợp lệ hoặc yêu cầu xác thực đã hết hạn. Hãy thử lại.',
         AUTH_REQUIRED:'Phiên xác thực hết hạn. Hãy đăng nhập lại.',
         AGENT_HTTP:'Card Agent chưa sẵn sàng hoặc khe đọc không có thẻ.',

@@ -8,7 +8,7 @@
   const AID_HEX = 'F054524156454C01';
   const INS = Object.freeze({
     INIT: 0x01, GET_PUBLIC_INFO: 0x10, VERIFY_PIN: 0x20, CHANGE_PIN: 0x21,
-    RESET_PIN: 0x22, GET_CHALLENGE: 0x30, AUTHENTICATE: 0x31, GET_CARD_PUBKEY: 0x32,
+    RESET_PIN: 0x22, GET_CHALLENGE: 0x30, AUTHENTICATE: 0x31, GET_CARD_PUBKEY: 0x32, GET_STATUS_PROOF: 0x33,
     READ_DATA: 0x40, BEGIN_WRITE: 0x41, WRITE_CHUNK: 0x42, COMMIT_WRITE: 0x43,
     GET_BALANCE: 0x50, CREDIT: 0x51, DEBIT: 0x52, READ_TX_LOG: 0x53, GET_RECEIPT: 0x54,
     WRITE_TICKET: 0x60, READ_TICKETS: 0x61, USE_TICKET: 0x62, DELETE_TICKET: 0x63, SET_STATE: 0x70
@@ -22,11 +22,13 @@
     ['fullName', 60], ['dob', 8], ['gender', 6], ['phone', 15], ['idNumber', 20],
     ['emergencyName', 60], ['emergencyPhone', 15], ['bloodType', 3], ['allergies', 120]
   ];
+  const PIN_LOCKED_MESSAGE = 'Nhập sai PIN quá 5 lần, thẻ đã bị khoá. Liên hệ quản trị viên để mở khoá.';
+  const SAME_PIN_MESSAGE = 'PIN mới phải khác PIN hiện tại.';
   const SW_MESSAGES = {
     '9000': 'Thành công', '6700': 'Sai độ dài', '6982': 'Chưa xác thực PIN',
-    '6983': 'PIN đã bị khoá', '6985': 'Sai trạng thái, chưa đổi PIN hoặc vé đã dùng',
+    '6983': PIN_LOCKED_MESSAGE, '6985': 'Sai trạng thái, chưa đổi PIN hoặc vé đã dùng',
     '6986': 'Không cho phép với loại thẻ này', '6A80': 'Dữ liệu sai',
-    '6A84': 'Hết chỗ lưu trữ', '6A86': 'P1/P2 sai', '6A88': 'Không tìm thấy dữ liệu',
+    '63C0': PIN_LOCKED_MESSAGE, '6A84': 'Hết chỗ lưu trữ', '6A86': 'P1/P2 sai', '6A88': 'Không tìm thấy dữ liệu',
     '6D00': 'Lệnh không hỗ trợ', '6E00': 'CLA sai', '6F10': 'Số dư không đủ',
     '6F11': 'Vượt hạn mức số dư', '6F20': 'Chữ ký server sai', '6F21': 'Chưa có challenge'
   };
@@ -55,8 +57,14 @@
 
   function swMessage(sw) {
     const hex = String(sw).toUpperCase();
-    if (/^63C[0-9A-F]$/.test(hex)) return `Sai mã PIN, còn ${parseInt(hex[3], 16)} lần thử`;
+    if (/^63C[1-9A-F]$/.test(hex)) return `Sai mã PIN, còn ${parseInt(hex[3], 16)} lần thử`;
     return SW_MESSAGES[hex] || `Lỗi thẻ không xác định (${hex})`;
+  }
+
+  // Thông điệp hiển thị trạng thái khoá của thẻ từ GET_PUBLIC_INFO: khoá do PIN (còn 0 lần thử) khác khoá thường.
+  function lockMessage(info) {
+    if (!info || info.state !== STATE.LOCKED) return '';
+    return info.triesRemaining === 0 ? PIN_LOCKED_MESSAGE : 'Thẻ đang bị khoá.';
   }
 
   function encodeProfile(profile) {
@@ -108,5 +116,5 @@
     return typeof dob === 'string' && /^\d{8}$/.test(dob) && pin === dob.slice(6, 8) + dob.slice(4, 6) + dob.slice(2, 4);
   }
 
-  return { CLA, AID_HEX, INS, STATE, TARGET, CHUNK, PROFILE_MAX, PHOTO_MAX, toHex, fromHex, apdu, swMessage, encodeProfile, decodeProfile, isPinFormat, isWeakPin };
+  return { CLA, AID_HEX, INS, STATE, TARGET, CHUNK, PROFILE_MAX, PHOTO_MAX, toHex, fromHex, apdu, swMessage, lockMessage, PIN_LOCKED_MESSAGE, SAME_PIN_MESSAGE, encodeProfile, decodeProfile, isPinFormat, isWeakPin };
 }));

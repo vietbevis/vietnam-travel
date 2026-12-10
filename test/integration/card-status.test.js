@@ -36,6 +36,8 @@ beforeEach(async()=>{
 after(async()=>{if(server)await new Promise(resolve=>server.close(resolve));if(db.enabled)await db.close();});
 function makeToken(extra={}){return jwt.sign({id:admin.id,email:admin.email,cardId:staffCard.cardId,stepUpAt:Date.now(),...extra},process.env.JWT_SECRET,{expiresIn:3600});}
 async function card(extra={}){return Card.create({cardId:crypto.randomBytes(16).toString('hex').toUpperCase(),cardType:'customer',ownerId:owner.id,status:'active',publicKeyModulus:modulus,...extra});}
+function signedProof(c,nonce,{state,pinLocked,tries},signer=keys.privateKey){const msg=Buffer.concat([Buffer.from([0x53]),Buffer.from(nonce,'hex'),Buffer.from(c.cardId,'hex'),Buffer.from([state,pinLocked,tries])]);return {nonce,response:Buffer.concat([Buffer.from([state,pinLocked,tries]),crypto.sign('sha256',msg,signer)]).toString('hex').toUpperCase()};}
+async function nextSync(c,body){const response=await fetch(base+'/card-api/sync/next',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({cardId:c.cardId,challenge:'AB'.repeat(16),...body})});return {http:response.status,...await response.json()};}
 async function post(body,cookie=token,extra={}){const response=await fetch(base+'/admin/card/status',{method:'POST',headers:{'content-type':'application/json',...(cookie?{cookie:'token='+cookie}:{}),...extra},body:JSON.stringify(body)});let json={};try{json=await response.json();}catch{}return {http:response.status,...json};}
 async function get(url,cookie=token){const response=await fetch(base+'/admin/card/'+url,{headers:{cookie:'token='+cookie}});return {status:response.status,html:await response.text()};}
 
@@ -94,7 +96,10 @@ it('revoke with a cash refund is blocked while a check-in awaits reconciliation 
 it('anonymous prepared state sync cannot veto privileged revoke or later unlock the revoked card',async()=>{
   const c=await card({balance:45000});
   async function anonymous(endpoint,body){const response=await fetch(base+'/card-api/'+endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});return {http:response.status,...await response.json()};}
-  const sync=await anonymous('sync/next',{cardId:c.cardId,cardState:3,challenge:'AB'.repeat(16)});
+  // cardState tự khai không đủ: server đòi bằng chứng ký; bằng chứng hợp lệ nhưng không phải khoá PIN thì mới ra set-state 2.
+  const wantProof=await anonymous('sync/next',{cardId:c.cardId,cardState:3,challenge:'AB'.repeat(16)});
+  assert.equal(wantProof.step.kind,'state-proof');
+  const sync=await anonymous('sync/next',{cardId:c.cardId,cardState:3,challenge:'AB'.repeat(16),proof:signedProof(c,wantProof.step.nonce,{state:3,pinLocked:0,tries:5})});
   assert.equal(sync.http,200);assert.equal(sync.step.kind,'op');assert.match(sync.step.apdu,/^[A-F0-9]+$/i);
   const prepared=await Op.findById(sync.step.opId);assert.equal(prepared.type,'set-state');assert.equal(prepared.params.state,2);assert.equal(prepared.status,'prepared');
   const draft=await E.createOp({cardId:c.cardId,type:'set-state',params:{state:2},actorType:'system'});
@@ -255,4 +260,28 @@ it('rejected status requests are audit-logged with the requested action and erro
   ]);
   for(const log of logs)assert.equal(log.actorId,admin.id);
   assert.equal((await Card.findById(c.id)).status,'active');
+});
+
+it('only a card-signed proof locks the server card: bare cardState 3 never changes status',async()=>{
+  const c=await card();
+  let r=await nextSync(c,{cardState:3});assert.equal(r.step.kind,'state-proof');assert.equal((await Card.findById(c.id)).status,'active');
+  // Bằng chứng ký sai khoá, nonce dùng lại và nonce lạ đều bị từ chối, không đổi dữ liệu.
+  const other=crypto.generateKeyPairSync('rsa',{modulusLength:1024}).privateKey;
+  r=await nextSync(c,{cardState:3,proof:signedProof(c,r.step.nonce,{state:3,pinLocked:1,tries:0},other)});assert.equal(r.http,400);assert.equal(r.errorCode,'PROOF_INVALID');
+  const fresh=(await nextSync(c,{cardState:3})).step.nonce;const good=signedProof(c,fresh,{state:3,pinLocked:1,tries:0});
+  r=await nextSync(c,{cardState:3,proof:signedProof(c,'CD'.repeat(16),{state:3,pinLocked:1,tries:0})});assert.equal(r.errorCode,'PROOF_INVALID');
+  assert.equal((await Card.findById(c.id)).status,'active');
+  r=await nextSync(c,{cardState:3,proof:good});assert.equal(r.http,200);assert.equal(r.step,null);
+  const stored=await Card.findById(c.id);assert.equal(stored.status,'locked');assert.equal(stored.lockSource,'pin');assert.equal(stored.lockedReason,'Nhập sai PIN quá 5 lần');assert.equal(stored.isCurrent,true);
+  assert.equal(await Log.countDocuments({cardId:c.cardId,action:'pin-lock',result:'success'}),1);
+  r=await nextSync(c,{cardState:3,proof:good});assert.equal(r.errorCode,'PROOF_INVALID');
+  // Proof chỉ có state khớp cardState mới được chấp nhận.
+  const c2=await card();const n2=(await nextSync(c2,{cardState:3})).step.nonce;
+  r=await nextSync(c2,{cardState:2,proof:signedProof(c2,n2,{state:3,pinLocked:1,tries:0})});assert.equal(r.errorCode,'PROOF_INVALID');assert.equal((await Card.findById(c2.id)).status,'active');
+});
+it('admin unlock is refused for a PIN-locked card; admin lock tags lockSource admin and unlock clears it',async()=>{
+  const c=await card({status:'locked',lockSource:'pin',lockedReason:'Nhập sai PIN quá 5 lần'});
+  const r=await post({cardId:c.cardId,action:'unlock'});assert.equal(r.http,409);assert.match(r.message,/Reset PIN/);assert.equal((await Card.findById(c.id)).status,'locked');
+  const d=await card();assert.equal((await post({cardId:d.cardId,action:'lock',reason:'Nghi ngờ'})).code,'success');assert.equal((await Card.findById(d.id)).lockSource,'admin');
+  assert.equal((await post({cardId:d.cardId,action:'unlock'})).code,'success');const stored=await Card.findById(d.id);assert.equal(stored.status,'active');assert.equal(stored.lockSource,undefined);assert.ok(!stored.lockedReason);
 });

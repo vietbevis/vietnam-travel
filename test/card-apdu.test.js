@@ -95,3 +95,11 @@ test('ticket encoding refuses dates that cannot fit YYYYMMDD in eight bytes', ()
   const t = { orderCode: 'OD1234567890', tourId: '65f0a1b2c3d4e5f601234567', pax: 3 };
   assert.throws(() => A.encodeTicket({ ...t, departureDate: new Date('+010000-01-01T00:00:00Z') }));
 });
+test('status proof message and parser follow the GET_STATUS_PROOF layout',()=>{
+  const A=require('../helpers/card-apdu.helper');
+  const msg=A.buildStatusProofMessage({nonceHex:'11'.repeat(16),cardIdHex:'22'.repeat(16),state:3,pinLocked:1,tries:0});
+  assert.equal(msg.length,36);assert.equal(msg[0],0x53);assert.equal(msg.subarray(1,17).toString('hex'),'11'.repeat(16));assert.equal(msg.subarray(17,33).toString('hex'),'22'.repeat(16));assert.deepEqual([...msg.subarray(33)],[3,1,0]);
+  const parsed=A.parseStatusProof('030100'+'AB'.repeat(128));
+  assert.deepEqual([parsed.state,parsed.pinLocked,parsed.tries,parsed.signature.length],[3,1,0,128]);
+  for(const bad of ['','030100'+'AB'.repeat(127),'030200'+'AB'.repeat(128),'030106'+'AB'.repeat(128),'zz'])assert.equal(A.parseStatusProof(bad),null);
+});

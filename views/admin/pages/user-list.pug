@@ -73,7 +73,7 @@ block main
               if canReadProfile
                 td= customer.joined || 'Chưa xác định'
               td
-                +customerCardStatus(customer.card && customer.card.status)
+                +customerCardStatus(customer.card && customer.card.status, customer.card && customer.card.lockSource)
               if canReadProfile
                 td
                   div= customer.customerKind === 'guest' ? 'Vãng lai' : 'Thành viên'

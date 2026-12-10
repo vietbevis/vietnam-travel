@@ -167,7 +167,9 @@ async function policy(card,op,session,creating=false) {
     const stored=await Card.findById(card._id).select('+issuance').session(session).lean();
     if(!stored?.issuance||!(stored.issuance.expireAt>new Date())||!creating&&![stored.issuance.profileOpId,stored.issuance.photoOpId].includes(String(op._id)))fail('CARD_STATE');
   }
-  if(!issuing&&(card.status!=='active'||!card.isCurrent))
+  // Thẻ bị khoá do nhập sai PIN vẫn được Reset PIN (chip tự về ACTIVE); các thao tác khác cần thẻ active.
+  const pinLockedReset=op.type==='reset-pin'&&card.status==='locked'&&card.lockSource==='pin';
+  if(!issuing&&!pinLockedReset&&(card.status!=='active'||!card.isCurrent))
     fail('CARD_STATE');
   if(op.type==='credit'||op.type==='debit') {
     if(card.cardType!=='customer'||!hex(op.params.txRef,16))
@@ -585,6 +587,10 @@ async function confirmOpCore({opId,responseHex='',sw,actorType,actorId,req},audi
         decipher.setAutoPadding(false);
         const clear=Buffer.concat([decipher.update(Buffer.from(op.params.encryptedPin,'hex')),decipher.final()]);
         try{newPin=clear.subarray(0,6).toString('ascii');if(owner?.email)notification={email:owner.email,pin:newPin};}finally{clear.fill(0);}
+        // Chip tự về ACTIVE sau Reset PIN trên thẻ khoá do PIN: server phản chiếu (điều kiện trên trạng thái để không mở khoá thẻ do admin khoá).
+        const unlocked=await Card.updateOne({_id:card._id,status:'locked',lockSource:'pin',isCurrent:true},{$set:{status:'active'},$unset:{lockSource:1,lockedReason:1},$inc:{__v:1}},{session});
+        if(unlocked.modifiedCount===1)
+          await log.write({action:'pin-unlock',cardId:card.cardId,actorType:actorType||'system',actorId,result:'success',detail:{opId:String(op._id)},req},{session});
       }
     }
     await notifications.resolveWatch(String(op._id),session);

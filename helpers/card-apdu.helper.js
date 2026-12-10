@@ -54,6 +54,19 @@ function buildAuthMessage({ nonceHex, cardIdHex, counter }) {
   return Buffer.concat([Buffer.from([0x41]), fixedHex(nonceHex, 16), fixedHex(cardIdHex, 16), uint32(counter)]);
 }
 
+// Bản tin chứng thực trạng thái (GET_STATUS_PROOF): 0x53‖nonce16‖cardId16‖state‖pinLocked‖tries.
+function buildStatusProofMessage({ nonceHex, cardIdHex, state, pinLocked, tries }) {
+  return Buffer.concat([Buffer.from([0x53]), fixedHex(nonceHex, 16), fixedHex(cardIdHex, 16), Buffer.from([byte(state), byte(pinLocked), byte(tries)])]);
+}
+
+// Chỉ phân tích cấu trúc 131 byte state‖pinLocked‖tries‖sig128; caller phải xác minh chữ ký.
+function parseStatusProof(hex) {
+  let bytes;
+  try { bytes = fixedHex(hex, 131); } catch { return null; }
+  if (bytes[1] > 1 || bytes[2] > 5) return null;
+  return { state: bytes[0], pinLocked: bytes[1], tries: bytes[2], signature: bytes.subarray(3) };
+}
+
 function parseReceipt(hex) {
   let bytes;
   try { bytes = fixedHex(hex, 166); } catch { return null; }
@@ -86,4 +99,4 @@ function encodeTicket({ orderCode, tourId, departureDate, pax }) {
   return Buffer.concat([ticketKey({ orderCode, tourId }), Buffer.from(dateText, 'ascii'), Buffer.from([byte(pax)])]);
 }
 
-module.exports = { buildCmdMessage, signedApdu, buildInitData, parsePublicInfo, buildAuthMessage, parseReceipt, walletPayload, encodeTicket, ticketKey };
+module.exports = { buildCmdMessage, signedApdu, buildInitData, parsePublicInfo, buildAuthMessage, buildStatusProofMessage, parseStatusProof, parseReceipt, walletPayload, encodeTicket, ticketKey };

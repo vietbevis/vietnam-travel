@@ -22,7 +22,7 @@ test('card read checks identity around PIN and reads portrait, PIN info and bala
   await assert.rejects(admin.readCardFlow(cardId,{client:swapped}),/Thẻ khác/);
   await assert.rejects(admin.readCardFlow(cardId,{client:{...client,askPin:async()=>{throw new Error('Hủy PIN');},readPhotoUrl:async()=>assert.fail('Canceled read')}}),/Hủy PIN/);
   let observed;
-  await assert.rejects(admin.readCardFlow(cardId,{client:{...client,openSession:async()=>({...info,triesRemaining:0})},onInfo:value=>{observed=value;}}),/PIN.*khóa/);
+  await assert.rejects(admin.readCardFlow(cardId,{client:{...client,openSession:async()=>({...info,triesRemaining:0})},onInfo:value=>{observed=value;}}),/PIN.*kho[áa]/);
   assert.equal(observed.triesRemaining,0);
   const afterWrongPin={...info,triesRemaining:4};
   await assert.rejects(admin.readCardFlow(cardId,{client:{...client,

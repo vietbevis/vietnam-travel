@@ -204,6 +204,7 @@ class ServerAuthTest {
         g.wipe();
         byte[] zeros = CardHarness.ascii("000000");
         assertEquals(0, g.triesRemaining());
+        assertFalse(g.pin().check(new byte[16], (short) 0, (byte) 16));
         assertFalse(g.pin().check(zeros, (short) 0, (byte) 6));
         assertFalse(g.pin().check(CardHarness.ascii("482915"), (short) 0, (byte) 6));
         assertFalse(g.isValidated());

@@ -43,7 +43,7 @@ block main
               td #{card.owner && card.owner.fullName || 'Không còn thông tin chủ thẻ'}
               td= card.cardType==='customer'?'Khách hàng':'Nhân viên'
               td
-                +cardBadge(card.status, statusNames)
+                +cardBadge(card.status, statusNames, card.lockSource)
               td Chưa xác định
               td.ca-num= card.balance.toLocaleString('vi-VN')
           if !cards.length

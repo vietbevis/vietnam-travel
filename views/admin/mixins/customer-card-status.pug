@@ -1,5 +1,6 @@
-mixin customerCardStatus(status)
+mixin customerCardStatus(status, lockSource)
   - const labels = { issuing: 'Đang phát hành', active: 'Hoạt động', locked: 'Đã khóa', revoked: 'Đã thu hồi', failed: 'Phát hành thất bại' }
   - const colors = { issuing: 'badge-blue', active: 'badge-green', locked: 'badge-orange' }
   - const known = Object.hasOwn(labels, status)
-  span.badge(class=(known && colors[status] || 'badge-grey'))= known ? labels[status] : (status ? 'Chưa xác định' : 'Chưa có thẻ hiện hành')
+  - const pinLocked = status === 'locked' && lockSource === 'pin'
+  span.badge(class=(known && colors[status] || 'badge-grey') title=(pinLocked ? 'Nhập sai PIN quá 5 lần; dùng Reset PIN để mở khoá' : undefined))= pinLocked ? 'Khoá do sai PIN' : known ? labels[status] : (status ? 'Chưa xác định' : 'Chưa có thẻ hiện hành')

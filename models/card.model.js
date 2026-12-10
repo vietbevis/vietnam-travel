@@ -14,6 +14,8 @@ const schema = new mongoose.Schema({
   issuedAt: Date,
   activatedAt: Date,
   lockedReason: String,
+  // Nguồn khoá: 'pin' = chip tự khoá do nhập sai PIN (chỉ Reset PIN mới mở), 'admin' = quản trị khoá.
+  lockSource: { type: String, enum: ['admin', 'pin'] },
   revokedBy: String,
   revokedAt: Date,
   revokedReason: String,

@@ -42,6 +42,10 @@ final class CardConst {
     static final byte INS_GET_CHALLENGE = 0x30;
     static final byte INS_AUTHENTICATE = 0x31;
     static final byte INS_GET_CARD_PUBKEY = 0x32;
+    /** Bằng chứng trạng thái có chữ ký (không cần PIN): msg = 0x53 ‖ nonce16 ‖ cardId16 ‖ state ‖ pinLocked ‖ tries. */
+    static final byte INS_GET_STATUS_PROOF = 0x33;
+    /** Tag miền chữ ký của GET_STATUS_PROOF (khác 0x41 AUTH, 0x43 M_cmd, 0x52 biên nhận). */
+    static final byte TAG_STATUS_PROOF = 0x53;
     static final byte INS_READ_DATA = 0x40;
     static final byte INS_BEGIN_WRITE = 0x41;
     static final byte INS_WRITE_CHUNK = 0x42;

@@ -25,6 +25,8 @@
   const ERROR_MESSAGES={
     PROFILE_CHANGED:'Hồ sơ đã thay đổi. Hãy tải lại trang trước khi ghi.',
     PIN_CANCELLED:'Đã hủy nhập PIN; thao tác chưa được thực hiện.',PIN_BUSY:'Đang có hộp nhập PIN khác mở. Hãy hoàn tất hoặc đóng hộp đó rồi thử lại.',PIN_FORMAT:'PIN phải gồm đúng 6 chữ số.',PIN_MODAL_UNAVAILABLE:'Không mở được hộp nhập PIN. Hãy tải lại trang rồi thử lại.',
+    PROOF_INVALID:'Bằng chứng trạng thái thẻ không hợp lệ hoặc đã hết hạn. Hãy cắm lại thẻ và đồng bộ lại.',INVALID_CARD_ID:'Mã thẻ không hợp lệ.',
+    SAME_PIN:'PIN mới phải khác PIN hiện tại.',
     WEAK_PIN:'PIN quá yếu (không dùng 6 số giống nhau, dãy số liên tiếp hoặc ngày sinh DDMMYY). Vui lòng nhập mã khác.',INVALID_PIN:'PIN không hợp lệ. PIN phải gồm đúng 6 chữ số.',
     AUTH_REQUIRED:'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',CARD_AUTH_INVALID:'Không thể xác thực thẻ. Hãy kiểm tra thẻ trong đầu đọc và thử lại.',
     OP_FORBIDDEN:'Bạn không có quyền thực hiện thao tác này, hoặc thẻ đang cắm không phải thẻ của tài khoản hiện tại.',OP_STATE:'Thao tác đã hết hạn hoặc đã thay đổi trạng thái. Hãy tải lại trang và thử lại.',OP_NOT_FOUND:'Không tìm thấy thao tác thẻ này (có thể đã hết hạn). Hãy bắt đầu lại.',
@@ -240,11 +242,12 @@
     const client=options.client||root.cardClient;
     options.signal?.throwIfAborted();
     const info=await client.openSession({expectedCardId:cardId,sync:false});
+    if(info.state===S.STATE.LOCKED&&info.cardType===1&&info.cardId===cardId.toUpperCase())throw new Error(S.lockMessage(info));
     if(info.cardId!==cardId.toUpperCase()||info.state!==S.STATE.ACTIVE||info.cardType!==1)
       throw new Error('Hãy cắm đúng thẻ khách hàng đang hoạt động.');
     options.signal?.throwIfAborted();
     options.onInfo?.(info);
-    if(info.triesRemaining===0)throw new Error('PIN đã bị khóa.');
+    if(info.triesRemaining===0)throw new Error(S.PIN_LOCKED_MESSAGE);
     if(info.mustChangePin)throw new Error('Cần đổi PIN lần đầu trước khi đọc thẻ.');
     let pin;
     try {
@@ -368,7 +371,7 @@
   async function resetPinFlow(body,options={}){
     const client=options.client||root.cardClient,base=options.base||'/admin/card';
     const target=await client.openSession({expectedCardId:body.cardId,sync:false});
-    if(target.state!==S.STATE.ACTIVE||target.cardId!==body.cardId.toUpperCase())throw new Error('Hãy cắm đúng thẻ đang hoạt động được xem trước khi reset PIN.');
+    if(target.cardId!==body.cardId.toUpperCase()||target.state!==S.STATE.ACTIVE&&!(target.state===S.STATE.LOCKED&&target.triesRemaining===0))throw new Error('Hãy cắm đúng thẻ đang hoạt động hoặc bị khóa do nhập sai PIN được xem trước khi reset PIN.');
     let prepared;
     try{prepared=await operationPost('/reset-pin',{cardId:body.cardId},options);}
     catch(error){if(error.code==='STEP_UP_REQUIRED')await renewOperationStepUp(client,options);throw error;}
@@ -475,7 +478,7 @@
       if(busy)return;setBusy(true);message.textContent='Đang đồng bộ; giữ nguyên thẻ đang xem trong đầu đọc…';
       try{
         const info=await root.cardClient.openSession({expectedCardId:form.dataset.cardId});
-        message.textContent=info.state===S.STATE.TERMINATED?'Thẻ đã bị thu hồi. Đã đồng bộ trạng thái 7F.':info.state===S.STATE.LOCKED?'Đã đồng bộ trạng thái khóa (03).':info.state===S.STATE.ACTIVE?'Đã đồng bộ trạng thái hoạt động (02).':'Thẻ chưa được phát hành hoàn tất; chưa thể đồng bộ trạng thái.';
+        message.textContent=info.state===S.STATE.TERMINATED?'Thẻ đã bị thu hồi. Đã đồng bộ trạng thái 7F.':info.state===S.STATE.LOCKED?'Đã đồng bộ trạng thái khóa (03). '+S.lockMessage(info):info.state===S.STATE.ACTIVE?'Đã đồng bộ trạng thái hoạt động (02).':'Thẻ chưa được phát hành hoàn tất; chưa thể đồng bộ trạng thái.';
       }catch(error){message.textContent=errorMessage(error,'Không thể đồng bộ thẻ. Hãy kiểm tra Card Agent.');}finally{setBusy(false);}
     });
   }

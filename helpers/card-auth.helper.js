@@ -28,4 +28,18 @@ async function verify({purpose,cardId,nonce,counter,signature,accountId,binding}
   await log.write({action:'auth',cardId:card.cardId,actorType,actorId,result:'success',detail:{purpose,counter}});
   return {card};
 }
-module.exports={issueNonce,verify};
+// Nonce chứng thực trạng thái thẻ: một lần dùng, 60 giây, gắn với cardId (lưu ở accountId).
+async function issueStateNonce(cardId){
+  if(!hex(cardId,32))throw new Error('INVALID_CARD_ID');
+  const nonce=C.randomHex(16);await Nonce.create({nonce,purpose:'card-state',accountId:cardId.toUpperCase(),expireAt:new Date(Date.now()+60000)});return nonce;
+}
+// Xác minh bằng chứng GET_STATUS_PROOF do thẻ ký; trả {state,pinLocked,tries} hoặc null (nonce được tiêu thụ trước khi kiểm chữ ký).
+async function verifyStateProof({card,nonce,response}){
+  if(!card?.publicKeyModulus||!hex(nonce,32)||typeof response!=='string')return null;
+  const claim=await Nonce.findOneAndUpdate({nonce:nonce.toUpperCase(),purpose:'card-state',accountId:card.cardId,binding:{$exists:false},used:false,expireAt:{$gt:new Date()}},{$set:{used:true}},{new:true});
+  if(!claim)return null;
+  const proof=A.parseStatusProof(response);
+  if(!proof||!C.verifyCardSignature(card.publicKeyModulus,A.buildStatusProofMessage({nonceHex:nonce,cardIdHex:card.cardId,state:proof.state,pinLocked:proof.pinLocked,tries:proof.tries}),proof.signature))return null;
+  return{state:proof.state,pinLocked:proof.pinLocked,tries:proof.tries};
+}
+module.exports={issueNonce,verify,issueStateNonce,verifyStateProof};

@@ -426,8 +426,8 @@ module.exports.resetPinPost=async(req,res)=>{
     requirePermission(req,'card-reset-pin');
     const {error,value:body}=V.schemas.card.validate(req.body,{convert:false});if(error)fail('INVALID_INPUT',400,'Mã thẻ không hợp lệ.');
     if(!await requireStepUp(req,res,'reset-pin'))return;
-    const card=await Card.findOne({cardId:body.cardId.toUpperCase(),status:'active',isCurrent:true}).lean();
-    if(!card)fail('CARD_STATE',409,'Chỉ reset PIN thẻ đang hoạt động.');
+    const card=await Card.findOne({cardId:body.cardId.toUpperCase(),isCurrent:true,$or:[{status:'active'},{status:'locked',lockSource:'pin'}]}).lean();
+    if(!card)fail('CARD_STATE',409,'Chỉ reset PIN thẻ đang hoạt động hoặc bị khoá do nhập sai PIN.');
     const owner=await (card.cardType==='customer'?Customer:Account).findOne({_id:card.ownerId,deleted:false}).lean();
     if(!owner)fail('CARD_STATE',409,'Không tìm thấy chủ thẻ hiện tại.');
     // generatePin tự chuẩn hoá Date/ISO thành YYYYMMDD (giờ Việt Nam và UTC) để loại PIN trùng DDMMYY ngày sinh.
@@ -489,6 +489,7 @@ module.exports.statusPost=async(req,res)=>{
       const status=E.cardStatus.nextStatus(card.status,body.action);
       const previousStatus=card.status,previousBalance=card.balance;
       let refundedCredits=[];
+      if(body.action==='unlock'&&card.lockSource==='pin')fail('CARD_STATE',409,'Thẻ bị khoá do nhập sai PIN. Hãy dùng Reset PIN để mở khoá.');
       if(!status)fail('CARD_STATE',409,card.status==='revoked'?'Thẻ đã bị thu hồi.':'Không thể chuyển trạng thái thẻ này.');
       // Cùng ghi Card với sign/confirm để snapshot cũ không lọt qua kiểm tra nghĩa vụ.
       const lock=await Card.updateOne({_id:card._id,status:card.status,__v:card.__v},{$inc:{__v:1}},{session});
@@ -515,8 +516,8 @@ module.exports.statusPost=async(req,res)=>{
       }
       const reason=(body.reason||'').trim();
       const update={status,isCurrent:status!=='revoked'};
-      if(body.action==='lock')update.lockedReason=reason;
-      if(body.action==='unlock')update.lockedReason='';
+      if(body.action==='lock'){update.lockedReason=reason;update.lockSource='admin';}
+      if(body.action==='unlock'){update.lockedReason='';update.lockSource=undefined;}
       if(body.action==='revoke')Object.assign(update,{balance:0,revokedBy:req.cardActor.id,revokedAt:new Date(),revokedReason:reason});
       card.set(update);
       if(body.action==='revoke')card.set('issuance',undefined);
@@ -596,7 +597,7 @@ module.exports.list=async(req,res)=>{
       query.$or=[{cardId:regex},{cardType:'customer',ownerId:{$in:customers.map(String)}},{cardType:'staff',ownerId:{$in:accounts.map(String)}}];
     }
     const paging=paginate({page:params.get('page'),pageSize:params.get('pageSize')},await Card.countDocuments(query),20);
-    const cards=await Card.find(query).select('cardId cardType ownerId status isCurrent balance createdAt').sort({createdAt:-1,_id:-1}).skip(paging.skip).limit(paging.limit).lean();
+    const cards=await Card.find(query).select('cardId cardType ownerId status lockSource isCurrent balance createdAt').sort({createdAt:-1,_id:-1}).skip(paging.skip).limit(paging.limit).lean();
     params.set('page',paging.page);params.set('pageSize',paging.limit);
     res.render('admin/pages/card-list',{pageTitle:'Quản lý thẻ',cards:await owners(cards),statusNames,filters:{status,cardType,keyword},pagination:paginationLinks(paging,params),listQuery:params.toString()});
   }catch(error){pageProblem(res,error,'Quản lý thẻ');}
@@ -606,7 +607,7 @@ module.exports.detail=async(req,res)=>{
     requirePermission(req,'card-view');
     if(!/^[a-fA-F0-9]{32}$/.test(req.params.cardId))fail('INVALID_INPUT',400,'Mã thẻ không hợp lệ.');
     const card=await Card.findOne({cardId:req.params.cardId.toUpperCase()})
-      .select('cardId cardType ownerId status isCurrent balance lockedReason revokedReason replaceOf replacement issuedAt activatedAt revokedAt').lean();
+      .select('cardId cardType ownerId status isCurrent balance lockedReason lockSource revokedReason replaceOf replacement issuedAt activatedAt revokedAt').lean();
     if(!card)fail('CARD_NOT_FOUND',404,'Không tìm thấy thẻ.');
     const txProjection='cardId txRef type source amount status signedOpId failReason paymentReceivedAt createdAt';
     const txFilter={cardId:card.cardId};

@@ -12,7 +12,7 @@ async function holdOverCapCredits(card,room) {
       await log.write({action:'card-sync-credit-held',cardId:card.cardId,actorType:'system',result:'fail',detail:{txRef:row.txRef,amount:row.amount,source:row.source,balance:card.balance,reason:'vượt hạn mức 50.000.000 trên thẻ, cần đối soát thủ công'}});
   }
 }
-function planNextSync({card,cardState,sentTx,pendingCredit,pendingDeleteItem,pendingWriteItem}) {
+function planNextSync({card,cardState,proof,sentTx,pendingCredit,pendingDeleteItem,pendingWriteItem}) {
   if(!card||!['active','locked','revoked'].includes(card.status)||![2,3,127].includes(cardState)||cardState===127)
     return null;
   if(card.isCurrent!==undefined&&card.isCurrent!==(card.status!=='revoked'))
@@ -20,6 +20,9 @@ function planNextSync({card,cardState,sentTx,pendingCredit,pendingDeleteItem,pen
   if(sentTx&&card.cardType==='customer')
     return{kind:'receipt',txRef:sentTx.txRef};
   const state=card.status==='revoked'?127:card.status==='locked'?3:2;
+  // Chip báo LOCKED còn server active: cardState tự khai không đủ tin, phải có bằng chứng ký của thẻ mới ghi nhận khoá do PIN.
+  if(state!==cardState&&card.status==='active'&&card.isCurrent!==false&&cardState===3&&!proof)
+    return{kind:'state-proof'};
   if(state!==cardState)
     return{kind:'op',type:'set-state',params:{state}};
   if(card.cardType!=='customer'||card.status!=='active'||card.isCurrent===false)

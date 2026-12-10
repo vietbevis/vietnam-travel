@@ -19,7 +19,7 @@ public class TravelCardApplet extends Applet {
     private final RSAPublicKey serverKey;
     private final byte[] exponent;
     private final byte[] cardId;
-    // [0] cardType, [1] state, [2] wipePending (đợt xóa của TERMINATE chưa hoàn tất)
+    // [0] cardType, [1] state, [2] wipePending (đợt xóa của TERMINATE chưa hoàn tất), [3] pinLocked (thẻ bị khóa do hết lượt nhập PIN)
     private final byte[] status;
     /** Buffer staging transient cho dữ liệu lệnh (các byte header vẫn nằm trong buffer APDU); xem receiveAll. */
     private final byte[] in;
@@ -29,6 +29,8 @@ public class TravelCardApplet extends Applet {
     private static final short S_TYPE = 0;
     private static final short S_STATE = 1;
     private static final short S_WIPE = 2;
+    /** 1 = thẻ tự khóa vì nhập sai PIN quá 5 lần (khác với khóa do Admin); chỉ khi đó mới cho RESET_PIN lúc LOCKED. */
+    private static final short S_PINLOCK = 3;
     /** Kích thước staging: offset header 5 + Lc tối đa 255. */
     private static final short IN_LEN = 260;
 
@@ -42,7 +44,7 @@ public class TravelCardApplet extends Applet {
         cardId = new byte[16];
         wallet = new Wallet(keys, cardId);
         tickets = new TicketStore();
-        status = new byte[3];
+        status = new byte[4];
         in = JCSystem.makeTransientByteArray(IN_LEN, JCSystem.CLEAR_ON_DESELECT);
         authMsg = JCSystem.makeTransientByteArray((short) 37, JCSystem.CLEAR_ON_DESELECT);
         status[S_TYPE] = CardConst.TYPE_BLANK;
@@ -107,6 +109,9 @@ public class TravelCardApplet extends Applet {
                 break;
             case CardConst.INS_SET_STATE:
                 setState(apdu);
+                break;
+            case CardConst.INS_GET_STATUS_PROOF:
+                statusProof(apdu);
                 break;
             case CardConst.INS_RESET_PIN:
                 resetPin(apdu);
@@ -238,12 +243,60 @@ public class TravelCardApplet extends Applet {
 
     private void verifyPin(APDU apdu) {
         short off = receivePins(apdu, CardConst.PIN_LEN);
-        pin.verify(in, off);
+        try {
+            pin.verify(in, off);
+        } catch (ISOException e) {
+            lockIfPinExhausted();
+            ISOException.throwIt(e.getReason());
+        }
     }
 
     private void changePin(APDU apdu) {
         short off = receivePins(apdu, (short) (2 * CardConst.PIN_LEN));
-        pin.change(in, off, (short) (off + CardConst.PIN_LEN));
+        try {
+            pin.change(in, off, (short) (off + CardConst.PIN_LEN));
+        } catch (ISOException e) {
+            lockIfPinExhausted();
+            ISOException.throwIt(e.getReason());
+        }
+    }
+
+    /**
+     * Hết lượt nhập PIN (sai lần thứ 5 hoặc VERIFY khi bộ đếm đã về 0) trên thẻ ACTIVE: tự khóa thẻ
+     * (state = LOCKED, pinLocked = 1). SW gốc (63C0 / 6983) vẫn được bên gọi ném lại sau đó.
+     */
+    private void lockIfPinExhausted() {
+        if (pin.triesRemaining() == 0 && status[S_STATE] == CardConst.STATE_ACTIVE) {
+            JCSystem.beginTransaction();
+            status[S_STATE] = CardConst.STATE_LOCKED;
+            status[S_PINLOCK] = 1;
+            JCSystem.commitTransaction();
+        }
+    }
+
+    /**
+     * GET_STATUS_PROOF (không cần PIN): Lc = 16 (nonce của server). Trả state ‖ pinLocked ‖ tries ‖ chữ ký(128)
+     * của khóa thẻ trên msg = 0x53 ‖ nonce16 ‖ cardId16 ‖ state ‖ pinLocked ‖ tries (36 byte).
+     */
+    private void statusProof(APDU apdu) {
+        byte[] buf = apdu.getBuffer();
+        short lc = (short) (buf[ISO7816.OFFSET_LC] & 0xFF);
+        if (lc != 16) {
+            ISOException.throwIt(CardConst.SW_WRONG_LENGTH);
+        }
+        receiveAll(apdu, lc);
+        byte tries = pin.triesRemaining();
+        authMsg[0] = CardConst.TAG_STATUS_PROOF;
+        Util.arrayCopyNonAtomic(in, ISO7816.OFFSET_CDATA, authMsg, (short) 1, (short) 16);
+        Util.arrayCopyNonAtomic(cardId, (short) 0, authMsg, (short) 17, (short) 16);
+        authMsg[33] = status[S_STATE];
+        authMsg[34] = status[S_PINLOCK];
+        authMsg[35] = tries;
+        buf[0] = status[S_STATE];
+        buf[1] = status[S_PINLOCK];
+        buf[2] = tries;
+        keys.sign(authMsg, (short) 0, (short) 36, buf, (short) 3);
+        apdu.setOutgoingAndSend((short) 0, (short) 131);
     }
 
     /** Nhận toàn bộ dữ liệu lệnh và xác minh chữ ký server; trả về độ dài payload. */
@@ -296,6 +349,7 @@ public class TravelCardApplet extends Applet {
             // transaction và là idempotent; process() chạy lại chúng khi wipePending còn được đặt.
             JCSystem.beginTransaction();
             status[S_STATE] = CardConst.STATE_TERMINATED;
+            status[S_PINLOCK] = 0;
             status[S_WIPE] = 1;
             JCSystem.commitTransaction();
             completeWipe();
@@ -306,6 +360,8 @@ public class TravelCardApplet extends Applet {
             pin.clearSession();
         }
         status[S_STATE] = target;
+        // Quyết định của Admin ghi đè trạng thái khóa do PIN.
+        status[S_PINLOCK] = 0;
         JCSystem.commitTransaction();
     }
 
@@ -317,6 +373,7 @@ public class TravelCardApplet extends Applet {
         wallet.wipe();
         tickets.wipe();
         store.wipe();
+        status[S_PINLOCK] = 0;
         status[S_WIPE] = 0;
     }
 
@@ -372,6 +429,14 @@ public class TravelCardApplet extends Applet {
             ISOException.throwIt(CardConst.SW_WRONG_LENGTH);
         }
         pin.resetWithEscrow(in, ISO7816.OFFSET_CDATA);
+        // Thẻ đang bị khóa do sai PIN: reset PIN thành công thì mở khóa lại (giao dịch nhỏ riêng,
+        // vì resetWithEscrow đã có transaction của nó).
+        if (status[S_STATE] == CardConst.STATE_LOCKED && status[S_PINLOCK] == 1) {
+            JCSystem.beginTransaction();
+            status[S_STATE] = CardConst.STATE_ACTIVE;
+            status[S_PINLOCK] = 0;
+            JCSystem.commitTransaction();
+        }
     }
 
     private void init(APDU apdu) {
@@ -398,6 +463,7 @@ public class TravelCardApplet extends Applet {
         JCSystem.beginTransaction();
         Util.arrayCopy(in, base, cardId, (short) 0, (short) 16);
         status[S_TYPE] = type;
+        status[S_PINLOCK] = 0;
         serverKey.setModulus(in, (short) (base + 17), (short) 128);
         serverKey.setExponent(exponent, (short) 0, (short) 3);
         pin.init(in, pinOff, escrowOff);
@@ -431,6 +497,7 @@ public class TravelCardApplet extends Applet {
             case CardConst.INS_USE_TICKET:
             case CardConst.INS_DELETE_TICKET:
             case CardConst.INS_SET_STATE:
+            case CardConst.INS_GET_STATUS_PROOF:
                 return true;
             default:
                 return false;
@@ -471,7 +538,10 @@ public class TravelCardApplet extends Applet {
             case CardConst.STATE_LOCKED:
                 allowed = ins == CardConst.INS_GET_PUBLIC_INFO
                         || ins == CardConst.INS_GET_CHALLENGE
-                        || ins == CardConst.INS_SET_STATE;
+                        || ins == CardConst.INS_SET_STATE
+                        || ins == CardConst.INS_GET_STATUS_PROOF
+                        // Chỉ thẻ tự khóa do sai PIN mới được Admin reset PIN để mở khóa.
+                        || (ins == CardConst.INS_RESET_PIN && status[S_PINLOCK] == 1);
                 break;
             case CardConst.STATE_ACTIVE:
                 if (ins == CardConst.INS_INIT) {
@@ -486,7 +556,8 @@ public class TravelCardApplet extends Applet {
                             || ins == CardConst.INS_BEGIN_WRITE
                             || ins == CardConst.INS_WRITE_CHUNK
                             || ins == CardConst.INS_COMMIT_WRITE
-                            || ins == CardConst.INS_SET_STATE;
+                            || ins == CardConst.INS_SET_STATE
+                            || ins == CardConst.INS_GET_STATUS_PROOF;
                 } else {
                     allowed = true;
                 }

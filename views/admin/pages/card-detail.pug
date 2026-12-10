@@ -22,7 +22,7 @@ block main
             dd= card.cardType==='customer'?'Khách hàng':'Nhân viên'
             dt Trạng thái server
             dd
-              span.badge(data-card-current-status class=({active:'badge-green',locked:'badge-orange',revoked:'badge-red',issuing:'badge-blue'})[card.status]||'badge-grey')= statusNames[card.status]
+              span.badge(data-card-current-status class=({active:'badge-green',locked:'badge-orange',revoked:'badge-red',issuing:'badge-blue'})[card.status]||'badge-grey')= card.status==='locked' && card.lockSource==='pin' ? 'Khoá do sai PIN' : statusNames[card.status]
             dt Trạng thái PIN chip
             dd(data-card-chip-pin) Chưa xác định
             dt Vòng đời
@@ -158,7 +158,7 @@ block main
             button.ca-btn.ca-btn-orange(type="submit" name="action" value="lock" hidden=card.status!=='active')
               i.fa-solid.fa-lock
               |  Khóa thẻ
-            button.ca-btn.ca-btn-green(type="submit" name="action" value="unlock" hidden=card.status!=='locked')
+            button.ca-btn.ca-btn-green(type="submit" name="action" value="unlock" hidden=card.status!=='locked' || card.lockSource==='pin')
               i.fa-solid.fa-lock-open
               |  Mở khóa thẻ
           if permissions.includes('card-revoke')
@@ -170,15 +170,17 @@ block main
               i.fa-solid.fa-arrows-rotate
               |  Đồng bộ ngay
         p.ca-status(data-card-status-message role="status" aria-live="polite") Cắm thẻ đang xem để đồng bộ trạng thái từ server.
-      if card.status==='active'
+      if card.status==='active' || (card.status==='locked' && card.lockSource==='pin')
         if permissions.includes('card-reset-pin')
           form.ca-subform(method="post" data-card-reset-pin-form data-card-id=card.cardId data-card-base=`/${pathAdmin}/card`)
             h3 Reset PIN
             button.ca-btn.ca-btn-orange(type="submit")
               i.fa-solid.fa-key
               |  Reset PIN
+            if card.status==='locked'
+              p.ca-note Thẻ bị khóa do nhập sai PIN quá 5 lần: Reset PIN sẽ mở khóa thẻ.
             p.ca-note PIN mới chỉ hiện một lần sau khi xác nhận. Chủ thẻ cần đổi PIN trước khi sử dụng.
-        if permissions.includes('card-topup') && card.cardType==='customer'
+        if permissions.includes('card-topup') && card.cardType==='customer' && card.status==='active'
           form.ca-subform(method="post" data-card-topup-cash-form data-card-id=card.cardId data-card-base=`/${pathAdmin}/card` data-owner-name=owner && owner.fullName)
             h3 Nạp tiền mặt
             .ca-field(style="max-width:360px")

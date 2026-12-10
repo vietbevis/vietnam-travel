@@ -15,8 +15,10 @@ import javacardx.crypto.Cipher;
  *
  * Sơ đồ khóa:
  *   DEK (AES-128 ngẫu nhiên, mã hóa hồ sơ/ảnh trong SecureStore)
- *     ├─ AES-128-ECB(KEK, DEK)     -> encDekPin    (KEK = SHA-256(salt ‖ PIN)[0..15], mở bằng PIN)
+ *     ├─ AES-128-ECB(KEK, DEK)     -> encDekPin    (KEK = H[0..15], mở bằng PIN)
  *     └─ AES-128-ECB(kEscrow, DEK) -> encDekEscrow (mở bằng khóa escrow khi Admin reset PIN)
+ * với H = SHA-256(salt16 ‖ PIN6): nửa đầu H[0..15] là KEK, nửa sau H[16..31] là "verifier" của PIN.
+ * OwnerPIN chỉ giữ verifier 16 byte này (so khớp + đếm số lần thử), không bao giờ giữ 6 chữ số PIN.
  * DEK dạng rõ không bao giờ nằm trong EEPROM; chỉ có trong RAM sau khi VERIFY_PIN đúng.
  */
 final class PinGuard {
@@ -26,9 +28,12 @@ final class PinGuard {
     private static final short NEW_SALT = 48;
     private static final short NEW_ENC_PIN = 64;
     private static final short NEW_ENC_ESC = 80;
+    /** Vị trí và độ dài verifier PIN (nửa sau của SHA-256) trong tmp: tmp[32..47]. */
+    private static final short VERIFIER_OFF = 32;
+    private static final byte VERIFIER_LEN = 16;
 
     // ---- Persistent (EEPROM): còn nguyên khi rút thẻ / mất điện ----
-    /** PIN 6 chữ số và bộ đếm số lần thử (lớp có sẵn của Java Card, không có hàm đọc PIN ra). */
+    /** Verifier 16 byte của PIN (H[16..31]) và bộ đếm số lần thử; không lưu 6 chữ số PIN (lớp có sẵn của Java Card, không có hàm đọc ra). */
     private final OwnerPIN pin;
     /** Salt 16 byte trộn vào PIN khi sinh KEK; đổi mỗi lần đặt PIN mới. */
     private final byte[] salt;
@@ -55,8 +60,8 @@ final class PinGuard {
     private final RandomData rnd;
 
     PinGuard() {
-        // OwnerPIN(tryLimit = 5, maxPINSize = 6): sai 5 lần thì khóa PIN.
-        pin = new OwnerPIN(CardConst.PIN_TRIES, CardConst.PIN_LEN);
+        // OwnerPIN(tryLimit = 5, maxPINSize = 16): chỉ giữ verifier 16 byte của PIN, sai 5 lần thì khóa PIN.
+        pin = new OwnerPIN(CardConst.PIN_TRIES, VERIFIER_LEN);
         // Các mảng `new byte[]` trong constructor được cấp phát ở EEPROM.
         salt = new byte[16];
         encDekPin = new byte[16];
@@ -90,10 +95,12 @@ final class PinGuard {
         rnd.generateData(tmp, (short) 0, (short) 16);
         // Sinh salt ngẫu nhiên 16 byte -> tmp[48..63].
         rnd.generateData(tmp, NEW_SALT, (short) 16);
-        // KEK = SHA-256(salt ‖ PIN)[0..15], nạp vào kekKey.
+        // H = SHA-256(salt ‖ PIN): KEK = H[0..15] nạp vào kekKey, verifier = H[16..31] ở tmp[32..47].
         deriveKek(tmp, NEW_SALT, buf, pinOff);
         // encDekPin = AES-ECB(KEK, DEK) -> tmp[64..79].
         wrap(kekKey, NEW_ENC_PIN);
+        // Đặt verifier PIN ban đầu (trước khi xóa tmp); update() cũng đưa bộ đếm về 5 và bỏ cờ "đã xác thực".
+        pin.update(tmp, VERIFIER_OFF, VERIFIER_LEN);
         // Lưu khóa escrow server gửi xuống vào khóa persistent.
         escrowKey.setKey(buf, escrowOff);
         // encDekEscrow = AES-ECB(kEscrow, DEK) -> tmp[80..95].
@@ -102,15 +109,13 @@ final class PinGuard {
         Util.arrayCopy(tmp, NEW_SALT, salt, (short) 0, (short) 16);
         Util.arrayCopy(tmp, NEW_ENC_PIN, encDekPin, (short) 0, (short) 16);
         Util.arrayCopy(tmp, NEW_ENC_ESC, encDekEscrow, (short) 0, (short) 16);
-        // Xóa sạch vùng tạm: DEK dạng rõ, hash, salt tạm không còn trong RAM.
+        // Xóa sạch vùng tạm: DEK dạng rõ, hash, verifier, salt tạm không còn trong RAM.
         Util.arrayFillNonAtomic(tmp, (short) 0, TMP_LEN, (byte) 0);
-        // Đặt PIN ban đầu; update() cũng đưa bộ đếm về 5 và bỏ cờ "đã xác thực".
-        pin.update(buf, pinOff, CardConst.PIN_LEN);
         // PIN ban đầu do server sinh (gửi qua email) nên bắt chủ thẻ đổi ở lần dùng đầu.
         mustChange[0] = 1;
     }
 
-    /** KEK = SHA-256(salt16 || pin6)[0..15] -> kekKey (hash nằm ở tmp[16..47]). */
+    /** H = SHA-256(salt16 || pin6) -> tmp[16..47]; KEK = H[0..15] -> kekKey, verifier PIN = H[16..31] = tmp[32..47]. */
     private void deriveKek(byte[] saltBuf, short saltOff, byte[] buf, short pinOff) {
         // Bắt đầu phép băm mới (bỏ trạng thái của lần băm trước).
         sha.reset();
@@ -118,7 +123,7 @@ final class PinGuard {
         sha.update(saltBuf, saltOff, (short) 16);
         // Đưa tiếp 6 byte PIN và lấy kết quả 32 byte vào tmp[16..47].
         sha.doFinal(buf, pinOff, CardConst.PIN_LEN, tmp, (short) 16);
-        // Lấy 16 byte đầu của hash làm khóa AES-128 (KEK).
+        // Lấy 16 byte đầu của hash làm khóa AES-128 (KEK); 16 byte sau (tmp[32..47]) là verifier của PIN.
         kekKey.setKey(tmp, (short) 16);
     }
 
@@ -130,15 +135,21 @@ final class PinGuard {
         ecb.doFinal(tmp, (short) 0, (short) 16, tmp, destOff);
     }
 
-    /** Ném 63Cx / 6983 trừ khi PIN tại buf[off..+6] đúng. */
+    /** Ném 63Cx / 6983 trừ khi PIN tại buf[off..+6] đúng (so verifier băm, không so chữ số). */
     private void checkPin(byte[] buf, short off) {
         // Hết lượt thử: PIN đã bị khóa, từ chối ngay (không so sánh nữa).
         if (pin.getTriesRemaining() == 0) {
             clearSession();
             ISOException.throwIt(CardConst.SW_PIN_BLOCKED); // 6983
         }
-        // check(): giảm bộ đếm trước khi so; đúng thì bật cờ "đã xác thực" và đưa bộ đếm về 5.
-        if (!pin.check(buf, off, CardConst.PIN_LEN)) {
+        // Băm PIN nhập vào với salt đã lưu: verifier nằm ở tmp[32..47].
+        deriveKek(salt, (short) 0, buf, off);
+        // check(): giảm bộ đếm trước khi so verifier; đúng thì bật cờ "đã xác thực" và đưa bộ đếm về 5.
+        boolean ok = pin.check(tmp, VERIFIER_OFF, VERIFIER_LEN);
+        // Xóa hash (KEK và verifier) khỏi vùng tạm và KEK khỏi khóa tạm ngay sau khi so.
+        kekKey.clearKey();
+        Util.arrayFillNonAtomic(tmp, (short) 16, (short) 32, (byte) 0);
+        if (!ok) {
             // Sai PIN: hủy phiên hiện tại (DEK, cờ xác thực).
             clearSession();
             // Trả 63Cx, x = số lần thử còn lại để giao diện hiển thị.
@@ -174,6 +185,10 @@ final class PinGuard {
 
     /** CHANGE_PIN: đóng gói lại DEK bằng KEK sinh từ PIN mới và salt mới. */
     void change(byte[] buf, short oldOff, short newOff) {
+        // PIN mới phải khác PIN cũ: kiểm tra trước checkPin nên không tốn lượt thử.
+        if (Util.arrayCompare(buf, oldOff, buf, newOff, CardConst.PIN_LEN) == 0) {
+            ISOException.throwIt(CardConst.SW_BAD_DATA);
+        }
         // Phải đúng PIN cũ mới được đổi.
         checkPin(buf, oldOff);
         // Mở DEK bằng PIN cũ (DEK giữ nguyên nên hồ sơ/ảnh không phải mã hóa lại).
@@ -182,7 +197,7 @@ final class PinGuard {
         dekKey.clearKey();
         // Sinh salt mới cho PIN mới -> tmp[48..63].
         rnd.generateData(tmp, NEW_SALT, (short) 16);
-        // KEK mới = SHA-256(salt mới ‖ PIN mới)[0..15].
+        // H mới = SHA-256(salt mới ‖ PIN mới): KEK mới = H[0..15], verifier mới = H[16..31].
         deriveKek(tmp, NEW_SALT, buf, newOff);
         // encDekPin mới = AES-ECB(KEK mới, DEK) -> tmp[64..79].
         wrap(kekKey, NEW_ENC_PIN);
@@ -190,8 +205,8 @@ final class PinGuard {
         JCSystem.beginTransaction();
         Util.arrayCopy(tmp, NEW_SALT, salt, (short) 0, (short) 16);
         Util.arrayCopy(tmp, NEW_ENC_PIN, encDekPin, (short) 0, (short) 16);
-        // Đặt PIN mới (bộ đếm về 5).
-        pin.update(buf, newOff, CardConst.PIN_LEN);
+        // Đặt verifier của PIN mới (bộ đếm về 5).
+        pin.update(tmp, VERIFIER_OFF, VERIFIER_LEN);
         // Đã đổi PIN: gỡ yêu cầu bắt buộc đổi.
         mustChange[0] = 0;
         JCSystem.commitTransaction();
@@ -264,7 +279,7 @@ final class PinGuard {
         ecb.doFinal(encDekEscrow, (short) 0, (short) 16, tmp, (short) 0);
         // Sinh salt mới -> tmp[48..63].
         rnd.generateData(tmp, NEW_SALT, (short) 16);
-        // KEK mới = SHA-256(salt mới ‖ PIN mới)[0..15].
+        // H mới = SHA-256(salt mới ‖ PIN mới): KEK mới = H[0..15], verifier mới = H[16..31].
         deriveKek(tmp, NEW_SALT, buf, encPinOff);
         // encDekPin mới = AES-ECB(KEK mới, DEK) -> tmp[64..79].
         wrap(kekKey, NEW_ENC_PIN);
@@ -272,8 +287,8 @@ final class PinGuard {
         JCSystem.beginTransaction();
         Util.arrayCopy(tmp, NEW_SALT, salt, (short) 0, (short) 16);
         Util.arrayCopy(tmp, NEW_ENC_PIN, encDekPin, (short) 0, (short) 16);
-        // Đặt PIN mới.
-        pin.update(buf, encPinOff, CardConst.PIN_LEN);
+        // Đặt verifier của PIN mới.
+        pin.update(tmp, VERIFIER_OFF, VERIFIER_LEN);
         // Mở khóa PIN (đưa bộ đếm về 5) nếu trước đó đã bị khóa do sai 5 lần.
         pin.resetAndUnblock();
         // PIN mới do server đặt nên bắt chủ thẻ đổi ở lần dùng tiếp theo.
@@ -285,7 +300,7 @@ final class PinGuard {
         clearSession();
     }
 
-    /** TERMINATE: hủy toàn bộ vật liệu khóa (idempotent, chạy ngoài mọi transaction; chạy lại đến khi cờ xóa được gỡ) và để PIN ở trạng thái ngẫu nhiên và bị khóa (không bao giờ là PIN đã biết). */
+    /** TERMINATE: hủy toàn bộ vật liệu khóa (idempotent, chạy ngoài mọi transaction; chạy lại đến khi cờ xóa được gỡ) và để verifier PIN ở trạng thái ngẫu nhiên và bị khóa (không bao giờ là PIN đã biết). */
     void wipe() {
         // Xóa khóa của phiên hiện tại.
         clearSession();
@@ -295,18 +310,15 @@ final class PinGuard {
         Util.arrayFillNonAtomic(salt, (short) 0, (short) 16, (byte) 0);
         Util.arrayFillNonAtomic(encDekPin, (short) 0, (short) 16, (byte) 0);
         Util.arrayFillNonAtomic(encDekEscrow, (short) 0, (short) 16, (byte) 0);
-        // PIN ngẫu nhiên có bit cao được đặt ở mọi byte (không phải chuỗi chữ số, nên không APDU nào khớp được).
-        rnd.generateData(tmp, (short) 0, CardConst.PIN_LEN);
-        for (short i = 0; i < CardConst.PIN_LEN; i++) {
-            tmp[i] = (byte) (tmp[i] | 0x80);
-        }
-        // Thay PIN bằng giá trị ngẫu nhiên đó.
-        pin.update(tmp, (short) 0, CardConst.PIN_LEN);
+        // Verifier ngẫu nhiên 16 byte (không ai biết PIN nào sinh ra nó).
+        rnd.generateData(tmp, (short) 0, VERIFIER_LEN);
+        // Thay verifier bằng giá trị ngẫu nhiên đó.
+        pin.update(tmp, (short) 0, VERIFIER_LEN);
         // Xóa giá trị ngẫu nhiên khỏi vùng tạm.
-        Util.arrayFillNonAtomic(tmp, (short) 0, CardConst.PIN_LEN, (byte) 0);
-        // Làm cạn bộ đếm số lần thử: đoán toàn số 0 không bao giờ khớp PIN ngẫu nhiên ở trên.
+        Util.arrayFillNonAtomic(tmp, (short) 0, VERIFIER_LEN, (byte) 0);
+        // Làm cạn bộ đếm số lần thử: đoán toàn số 0 không bao giờ khớp verifier ngẫu nhiên ở trên.
         for (short i = 0; i < CardConst.PIN_TRIES; i++) {
-            pin.check(tmp, (short) 0, CardConst.PIN_LEN);
+            pin.check(tmp, (short) 0, VERIFIER_LEN);
         }
         // Bỏ cờ xác thực (cờ chưa bật nên bộ đếm vẫn là 0: PIN bị khóa vĩnh viễn).
         pin.reset();

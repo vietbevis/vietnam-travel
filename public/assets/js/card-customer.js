@@ -8,7 +8,7 @@
   function identity(info,cardId){
     if(info.cardType===0||info.state===0)invalid('Thẻ chưa được phát hành.');
     if(info.cardType!==1)invalid('Vui lòng cắm thẻ khách hàng.');
-    if(info.state===3)invalid('Thẻ đang bị khóa.');
+    if(info.state===3)invalid(S.lockMessage(info));
     if(info.state===127)invalid('Thẻ đã bị thu hồi.');
     if(info.state!==2)invalid('Trạng thái thẻ không hợp lệ.');
     if(cardId&&info.cardId!==cardId.toUpperCase())invalid('Đang cắm thẻ khác. Vui lòng cắm đúng thẻ của bạn.');
@@ -25,7 +25,8 @@
           catch(error){if(!initial||error?.sw!=='6985')throw error;}
         }
         // Kiểm tra ngay trong modal: PIN yếu / nhập lại không khớp thì giữ modal và yêu cầu nhập lại.
-        newPin=await client.askPin('Nhập PIN mới gồm 6 chữ số',{validate:value=>S.isWeakPin(value,dob)?WEAK_PIN_HINT:''});
+        newPin=await client.askPin('Nhập PIN mới gồm 6 chữ số',{validate:value=>value===oldPin?S.SAME_PIN_MESSAGE:S.isWeakPin(value,dob)?WEAK_PIN_HINT:''});
+        if(newPin===oldPin)invalid(S.SAME_PIN_MESSAGE);
         if(!S.isPinFormat(newPin)||S.isWeakPin(newPin,dob))invalid('PIN mới quá yếu. Vui lòng chọn mã khác.');
         confirm=await client.askPin('Nhập lại PIN mới',{validate:value=>value!==newPin?'PIN nhập lại không khớp. Vui lòng nhập lại.':''});
         if(newPin!==confirm)invalid('Hai lần nhập PIN mới không khớp.');
@@ -126,7 +127,7 @@
   }
   function message(error){
     if(error?.sw)return S.swMessage(error.sw);
-    const messages={PIN_CANCELLED:'Đã hủy nhập PIN.',WEAK_PIN:'PIN mới quá yếu.',PIN_FORMAT:'PIN phải gồm đúng 6 chữ số.',AUTH_REQUIRED:'Vui lòng đăng nhập lại.',CARD_AUTH_INVALID:'Không thể xác thực thẻ. Vui lòng kiểm tra thẻ và thử lại.',OP_FORBIDDEN:'Bạn không có quyền thực hiện thao tác này.',OP_STATE:'Thao tác đã hết hạn hoặc thay đổi. Vui lòng thử lại.',CARD_STATE:'Thẻ hiện không cho phép thao tác.',INSUFFICIENT_BALANCE:'Số dư ví khả dụng không đủ. Kiểm tra số dư và trạng thái đơn trước khi thử lại.',REQUEST_TIMEOUT:'Yêu cầu quá thời gian. Vui lòng kiểm tra kết nối.',CLIENT_STALE:'Trang đã thay đổi. Vui lòng thử lại.',CLIENT_SUSPENDED:'Trang đã tạm dừng.',CLIENT_DISPOSED:'Trang đã đóng.'};
+    const messages={PIN_CANCELLED:'Đã hủy nhập PIN.',WEAK_PIN:'PIN mới quá yếu.',SAME_PIN:S.SAME_PIN_MESSAGE,PIN_FORMAT:'PIN phải gồm đúng 6 chữ số.',AUTH_REQUIRED:'Vui lòng đăng nhập lại.',CARD_AUTH_INVALID:'Không thể xác thực thẻ. Vui lòng kiểm tra thẻ và thử lại.',OP_FORBIDDEN:'Bạn không có quyền thực hiện thao tác này.',OP_STATE:'Thao tác đã hết hạn hoặc thay đổi. Vui lòng thử lại.',CARD_STATE:'Thẻ hiện không cho phép thao tác.',INSUFFICIENT_BALANCE:'Số dư ví khả dụng không đủ. Kiểm tra số dư và trạng thái đơn trước khi thử lại.',REQUEST_TIMEOUT:'Yêu cầu quá thời gian. Vui lòng kiểm tra kết nối.',CLIENT_STALE:'Trang đã thay đổi. Vui lòng thử lại.',CLIENT_SUSPENDED:'Trang đã tạm dừng.',CLIENT_DISPOSED:'Trang đã đóng.'};
     if(messages[error?.code])return messages[error.code];
     if(error instanceof TypeError||error?.name==='AbortError')return 'Không thể kết nối. Vui lòng kiểm tra Card Agent và thử lại.';
     return typeof error?.message==='string'&&/[À-ỹ]/.test(error.message)?error.message:'Không thể xử lý thẻ. Vui lòng kiểm tra Card Agent và thử lại.';

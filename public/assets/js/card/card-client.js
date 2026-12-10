@@ -78,6 +78,7 @@
     const fetcher = options.fetch || (root.fetch && root.fetch.bind(root));
     const origin = options.origin || (root.location && root.location.origin);
     const timeoutMs = Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 ? Math.min(options.timeoutMs, 60000) : 15000;
+    let lastSync = null;
     let disposed = false, suspended = false, generation = 0, activeGeneration = 0, photoUrl = null;
     const controllers = new Set();
     const cancellations = new Set();
@@ -210,6 +211,63 @@
       }
       return bytes;
     }
+    // Vòng đồng bộ thẻ ↔ server (tối đa 10 vòng); dùng cho openSession và để ghi nhận khoá PIN sau khi nhập sai quá 5 lần.
+    async function syncLoop(info, base, settings) {
+      // TERMINATE đã xóa cardId; chỉ trả trạng thái, không gửi yêu cầu đồng bộ.
+      if (info.state === S.STATE.TERMINATED) return info;
+      let proof;
+      for (let round = 0; round < 10; round++) {
+        if ([S.STATE.CREATED, S.STATE.TERMINATED].includes(info.state)) return info;
+        if (settings.expectedCardId !== undefined && (!hex(settings.expectedCardId, 16) || info.cardId !== settings.expectedCardId.toUpperCase())) throw new Error('Đang cắm thẻ khác. Hãy cắm đúng thẻ đang xem trước khi đồng bộ.');
+        const credentials = info.mustChangePin ? 'omit' : 'same-origin';
+        const next = await server(base + '/next', { cardId: info.cardId, cardState: info.state, challenge: await challenge(), ...(proof ? { proof } : {}) }, credentials);
+        proof = undefined;
+        if (next.step === null) return { ...info, ...(next.requiresAuth === true ? { requiresAuth: true } : {}) };
+        const step = next.step;
+        if (!object(step) || !validApdu(step.apdu)) throw fail('SERVER_RESPONSE');
+        if (step.kind === 'receipt') {
+          if (!hex(step.txRef, 8) || step.apdu.toUpperCase() !== S.apdu(S.INS.GET_RECEIPT, 0, 0, S.fromHex(step.txRef))) throw fail('SERVER_RESPONSE');
+          if (step.signedOpId !== undefined && !hex(step.signedOpId, 12)) throw fail('SERVER_RESPONSE');
+          // GET_CHALLENGE ngay trước GET_RECEIPT trong cùng một batch (agent giữ khoá thẻ, dừng ở SW lỗi đầu tiên):
+          // challenge mới ghi đè challenge mà APDU đã ký cũ cần, nên khi thẻ báo 6A88 server được phép mở lại giao dịch.
+          const [rotated, raw] = await transmit([S.apdu(S.INS.GET_CHALLENGE, 0, 0), step.apdu]);
+          if (!raw) throw new CardError(rotated.sw);
+          const fresh = S.toHex(exact(S.fromHex(rotated.data), 16));
+          let result;
+          // Gửi kèm lần ký đã quan sát và phiên đăng nhập: server chỉ mở lại cho chủ thẻ/admin hợp lệ, đúng lần ký này.
+          const observed = step.signedOpId === undefined ? {} : { signedOpId: step.signedOpId };
+          try { result = await server(base + '/receipt', { cardId: info.cardId, txRef: step.txRef, ...observed, challenge: fresh, response: raw.data, sw: raw.sw }, credentials, raw.sw !== '9000'); }
+          catch (error) { if (raw.sw === '9000') throw error; const cardError = new CardError(raw.sw); cardError.confirmationFailed = true; throw cardError; }
+          if (raw.sw !== '9000' && result.released !== true) throw new CardError(raw.sw);
+          settings.onSyncStep?.(result.released === true ? 'released' : 'receipt');
+        } else if (step.kind === 'state-proof') {
+          // Bằng chứng trạng thái do thẻ ký (nonce server, 131 byte); server mới ghi nhận khoá do PIN khi chữ ký đúng.
+          if (!hex(step.nonce, 16) || step.apdu.toUpperCase() !== S.apdu(S.INS.GET_STATUS_PROOF, 0, 0, S.fromHex(step.nonce))) throw fail('SERVER_RESPONSE');
+          const [raw] = await transmit([step.apdu]);
+          if (raw.sw !== '9000') throw new CardError(raw.sw);
+          if (raw.data.length !== 262) throw fail('CARD_RESPONSE');
+          proof = { nonce: step.nonce, response: raw.data };
+          settings.onSyncStep?.('state-proof');
+          continue;
+        } else if (step.kind === 'op' && hex(step.opId, 12)) {
+          const result = await execute(step.apdu, base + '/confirm', { opId: step.opId }, credentials);
+          settings.onSyncStep?.(result.result?.type || 'op');
+        }
+        else throw fail('SERVER_RESPONSE');
+        info = await publicInfo();
+      }
+      if ([S.STATE.CREATED, S.STATE.TERMINATED].includes(info.state)) return info;
+      throw fail('SYNC_LOOP');
+    }
+    // Thẻ vừa tự khoá (63C0 / 6983): đồng bộ thêm một lần để server ghi nhận khoá; lỗi đồng bộ không che lỗi gốc.
+    async function recordLock(error) {
+      if (!(error instanceof CardError) || !['63C0', '6983'].includes(error.sw)) return;
+      try {
+        const base = lastSync ? lastSync.base : '/card-api/sync';
+        const settings = lastSync ? { ...lastSync.settings, sync: undefined, resumeSelected: true } : {};
+        await syncLoop(await publicInfo(), base, settings);
+      } catch { /* giữ nguyên lỗi PIN gốc */ }
+    }
     const client = {
       status: () => serial(async () => {
         try {
@@ -238,49 +296,25 @@
           if (settings.expectedCardId !== undefined && (!hex(settings.expectedCardId, 16) || info.cardId !== settings.expectedCardId.toUpperCase())) throw new Error('Đang cắm thẻ khác. Hãy cắm đúng thẻ đang xem trước khi đồng bộ.');
           return info;
         }
-        // TERMINATE đã xóa cardId; chỉ trả trạng thái, không gửi yêu cầu đồng bộ.
-        if (info.state === S.STATE.TERMINATED) return info;
-        for (let round = 0; round < 10; round++) {
-          if ([S.STATE.CREATED, S.STATE.TERMINATED].includes(info.state)) return info;
-          if (settings.expectedCardId !== undefined && (!hex(settings.expectedCardId, 16) || info.cardId !== settings.expectedCardId.toUpperCase())) throw new Error('Đang cắm thẻ khác. Hãy cắm đúng thẻ đang xem trước khi đồng bộ.');
-          const credentials = info.mustChangePin ? 'omit' : 'same-origin';
-          const next = await server(base + '/next', { cardId: info.cardId, cardState: info.state, challenge: await challenge() }, credentials);
-          if (next.step === null) return { ...info, ...(next.requiresAuth === true ? { requiresAuth: true } : {}) };
-          const step = next.step;
-          if (!object(step) || !validApdu(step.apdu)) throw fail('SERVER_RESPONSE');
-          if (step.kind === 'receipt') {
-            if (!hex(step.txRef, 8) || step.apdu.toUpperCase() !== S.apdu(S.INS.GET_RECEIPT, 0, 0, S.fromHex(step.txRef))) throw fail('SERVER_RESPONSE');
-            if (step.signedOpId !== undefined && !hex(step.signedOpId, 12)) throw fail('SERVER_RESPONSE');
-            // GET_CHALLENGE ngay trước GET_RECEIPT trong cùng một batch (agent giữ khoá thẻ, dừng ở SW lỗi đầu tiên):
-            // challenge mới ghi đè challenge mà APDU đã ký cũ cần, nên khi thẻ báo 6A88 server được phép mở lại giao dịch.
-            const [rotated, raw] = await transmit([S.apdu(S.INS.GET_CHALLENGE, 0, 0), step.apdu]);
-            if (!raw) throw new CardError(rotated.sw);
-            const fresh = S.toHex(exact(S.fromHex(rotated.data), 16));
-            let result;
-            // Gửi kèm lần ký đã quan sát và phiên đăng nhập: server chỉ mở lại cho chủ thẻ/admin hợp lệ, đúng lần ký này.
-            const observed = step.signedOpId === undefined ? {} : { signedOpId: step.signedOpId };
-            try { result = await server(base + '/receipt', { cardId: info.cardId, txRef: step.txRef, ...observed, challenge: fresh, response: raw.data, sw: raw.sw }, credentials, raw.sw !== '9000'); }
-            catch (error) { if (raw.sw === '9000') throw error; const cardError = new CardError(raw.sw); cardError.confirmationFailed = true; throw cardError; }
-            if (raw.sw !== '9000' && result.released !== true) throw new CardError(raw.sw);
-            settings.onSyncStep?.(result.released === true ? 'released' : 'receipt');
-          } else if (step.kind === 'op' && hex(step.opId, 12)) {
-            const result = await execute(step.apdu, base + '/confirm', { opId: step.opId }, credentials);
-            settings.onSyncStep?.(result.result?.type || 'op');
-          }
-          else throw fail('SERVER_RESPONSE');
-          info = await publicInfo();
-        }
-        if ([S.STATE.CREATED, S.STATE.TERMINATED].includes(info.state)) return info;
-        throw fail('SYNC_LOOP');
+        lastSync = { base, settings };
+        return syncLoop(info, base, settings);
       }),
       verifyPin: pin => serial(async () => {
         if (!S.isPinFormat(pin)) throw fail('PIN_FORMAT');
-        await cmd(S.INS.VERIFY_PIN, 0, 0, new TextEncoder().encode(pin));
+        try { await cmd(S.INS.VERIFY_PIN, 0, 0, new TextEncoder().encode(pin)); }
+        catch (error) { await recordLock(error); throw error; }
       }),
       changePin: (oldPin, newPin, dob) => serial(async () => {
         if (!S.isPinFormat(oldPin) || !S.isPinFormat(newPin)) throw fail('PIN_FORMAT');
         if (S.isWeakPin(newPin, dob)) throw fail('WEAK_PIN');
-        await cmd(S.INS.CHANGE_PIN, 0, 0, new TextEncoder().encode(oldPin + newPin));
+        if (oldPin === newPin) throw fail('SAME_PIN');
+        try { await cmd(S.INS.CHANGE_PIN, 0, 0, new TextEncoder().encode(oldPin + newPin)); }
+        catch (error) {
+          await recordLock(error);
+          // 6A80 từ CHANGE_PIN cũng báo PIN mới trùng PIN cũ.
+          if (error instanceof CardError && error.sw === '6A80') throw fail('SAME_PIN');
+          throw error;
+        }
       }),
       getChallenge: () => serial(challenge),
       runSignedOp: ({ signUrl, confirmUrl, opId, expectedCardId, retryConfirmation }) => serial(async () => {

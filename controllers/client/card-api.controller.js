@@ -25,7 +25,7 @@ const walletHold=require('../../helpers/wallet-hold.helper');
 const hex=n=>Joi.string().pattern(new RegExp(`^[a-fA-F0-9]{${n}}$`)).required();
 const response=Joi.string().allow('').pattern(/^([a-fA-F0-9]{2})*$/).max(332).required();
 const schemas={
-  next:Joi.object({cardId:hex(32),cardState:Joi.number().integer().valid(0,2,3,127).required(),challenge:hex(32)}).required().unknown(false),
+  next:Joi.object({cardId:hex(32),cardState:Joi.number().integer().valid(0,2,3,127).required(),challenge:hex(32),proof:Joi.object({nonce:hex(32),response:hex(262)}).unknown(false)}).required().unknown(false),
   sign:Joi.object({opId:hex(24),challenge:hex(32)}).required().unknown(false),
   confirm:Joi.object({opId:hex(24),response,sw:hex(4)}).required().unknown(false),
   receipt:Joi.object({
@@ -210,13 +210,33 @@ module.exports.next=handler('next',async(req,res,body)=> {
       await cardLog.write({action:'card-sync-op',cardId:body.cardId.toUpperCase(),actorType:'system',result:'fail',detail:{errorCode:'RATE_LIMITED'},req});
     return problem(res,429,'RATE_LIMITED','Thao tác đồng bộ thẻ quá nhanh, vui lòng thử lại sau.');
   }
-  const card=await Card.findOne({cardId:body.cardId.toUpperCase()}).lean();
+  let card=await Card.findOne({cardId:body.cardId.toUpperCase()}).lean();
   if(!card||!['active','locked','revoked'].includes(card.status))
     return res.json({code:'success',message:'Không có bước đồng bộ.',step:null});
+  let proof;
+  if(body.proof) {
+    // Chỉ chữ ký của thẻ trên nonce một lần mới được đổi trạng thái server; cardState tự khai không bao giờ đủ.
+    proof=await cardAuth.verifyStateProof({card,nonce:body.proof.nonce,response:body.proof.response});
+    if(!proof||proof.state!==body.cardState) {
+      await cardLog.write({action:'card-state-proof',cardId:card.cardId,actorType:'system',result:'fail',detail:{errorCode:'PROOF_INVALID'},req});
+      return problem(res,400,'PROOF_INVALID','Bằng chứng trạng thái thẻ không hợp lệ.');
+    }
+    if(proof.state===3&&proof.pinLocked===1&&card.status==='active'&&card.isCurrent) {
+      const locked=await Card.findOneAndUpdate({_id:card._id,status:'active',isCurrent:true},{$set:{status:'locked',lockSource:'pin',lockedReason:'Nhập sai PIN quá 5 lần'},$inc:{__v:1}},{new:true}).lean();
+      if(locked) {
+        card=locked;
+        await cardLog.write({action:'pin-lock',cardId:card.cardId,actorType:'system',result:'success',detail:{tries:proof.tries},req});
+      }
+    }
+  }
   const context=await P.loadSyncContext(card);
-  const step=P.planNextSync({card,cardState:body.cardState,...context});
+  const step=P.planNextSync({card,cardState:body.cardState,proof,...context});
   if(!step)
     return res.json({code:'success',message:'Không có bước đồng bộ.',step:null});
+  if(step.kind==='state-proof') {
+    const nonce=await cardAuth.issueStateNonce(card.cardId);
+    return res.json({code:'success',message:'Cần bằng chứng trạng thái thẻ.',step:{kind:'state-proof',nonce,apdu:S.apdu(S.INS.GET_STATUS_PROOF,0,0,S.fromHex(nonce))}});
+  }
   if(step.kind==='receipt')
     return res.json({code:'success',message:'Cần khôi phục biên nhận.',step:{...step,...(context.sentTx?.signedOpId?{signedOpId:context.sentTx.signedOpId}:{}),apdu:S.apdu(S.INS.GET_RECEIPT,0,0,Buffer.from(step.txRef,'hex'))}});
   let binding;

@@ -447,3 +447,52 @@ test('HTTP error and hanging Agent/body receive bounded friendly failure without
     assert.equal(calls[0].signal.aborted, true);
   }
 });
+const lockedInfo = '11'.repeat(16) + '0103000001';
+const proofHex = '030100' + 'AB'.repeat(128);
+const proofNonce = '33'.repeat(16);
+test('openSession answers a state-proof step with GET_STATUS_PROOF and resends it as proof', async () => {
+  let next = 0;
+  const handler = (url, body, options, calls) => {
+    if (url.endsWith('/v1/transmit')) { const ins = body.apdus[0].slice(2, 4); return agent(ins === '10' ? lockedInfo : ins === '30' ? nonce : ins === '33' ? proofHex : ''); }
+    if (url.endsWith('/next')) return response({ code: 'success', step: ++next === 1 ? { kind: 'state-proof', nonce: proofNonce, apdu: S.apdu(S.INS.GET_STATUS_PROOF, 0, 0, S.fromHex(proofNonce)) } : null });
+    return response({ ok: true });
+  };
+  const { client, calls } = make(handler);
+  await client.openSession();
+  const nexts = calls.filter(c => c.url.endsWith('/next'));
+  assert.equal(nexts.length, 2);
+  assert.equal(nexts[0].body.proof, undefined);
+  assert.deepEqual(nexts[1].body.proof, { nonce: proofNonce, response: proofHex });
+  assert.ok(calls.some(c => c.body?.apdus?.[0] === '8033000010' + proofNonce + '00'));
+});
+test('openSession rejects a state-proof step whose APDU is not GET_STATUS_PROOF over the nonce', async () => {
+  const { client } = make(cardHandler(url => response(url.endsWith('/next') ? { step: { kind: 'state-proof', nonce: proofNonce, apdu: S.apdu(S.INS.SET_STATE, 3, 0) } } : {})));
+  await assert.rejects(client.openSession(), /SERVER_RESPONSE/);
+});
+test('changePin refuses same PIN locally and maps 6A80 to SAME_PIN', async () => {
+  const { client, calls } = make(() => agent('', '6A80'));
+  await assert.rejects(client.changePin('135790', '135790'), /SAME_PIN/);
+  assert.equal(calls.length, 0);
+  await assert.rejects(client.changePin('135790', '246809'), /SAME_PIN/);
+});
+test('PIN failure that locks the card runs one more sync and rethrows the original error', async () => {
+  for (const sw of ['63C0', '6983']) {
+    for (const syncFails of [false, true]) {
+      let next = 0;
+      const handler = (url, body) => {
+        if (url.endsWith('/v1/transmit')) { const ins = body.apdus[0].slice(2, 4); return ins === '20' ? agent('', sw) : agent(ins === '10' ? lockedInfo : ins === '30' ? nonce : ins === '33' ? proofHex : ''); }
+        if (syncFails) throw new Error('offline');
+        if (url.endsWith('/next')) return response({ code: 'success', step: ++next === 1 ? { kind: 'state-proof', nonce: proofNonce, apdu: S.apdu(S.INS.GET_STATUS_PROOF, 0, 0, S.fromHex(proofNonce)) } : null });
+        return response({ ok: true });
+      };
+      const { client, calls } = make(handler);
+      await assert.rejects(client.verifyPin('135790'), error => error.sw === sw);
+      assert.ok(calls.some(c => c.url.endsWith('/card-api/sync/next')), 'sync after lock ' + sw);
+      if (!syncFails) assert.deepEqual(calls.filter(c => c.url.endsWith('/next')).at(-1).body.proof, { nonce: proofNonce, response: proofHex });
+    }
+  }
+  // Sai PIN thường (63C3) không kích hoạt đồng bộ.
+  const { client, calls } = make(() => agent('', '63C3'));
+  await assert.rejects(client.verifyPin('135790'), error => error.sw === '63C3');
+  assert.equal(calls.filter(c => c.url.endsWith('/next')).length, 0);
+});

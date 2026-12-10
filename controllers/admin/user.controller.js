@@ -101,7 +101,7 @@ module.exports.list = async (req, res) => {
         { $set: { ownerKey: { $toString: '$_id' } } },
         { $lookup: {
           from: Card.collection.name, localField: 'ownerKey', foreignField: 'ownerId',
-          pipeline: [{ $match: { isCurrent: true, cardType: 'customer' } }, { $project: { _id: 0, status: 1 } }],
+          pipeline: [{ $match: { isCurrent: true, cardType: 'customer' } }, { $project: { _id: 0, status: 1, lockSource: 1 } }],
           as: 'current'
         } },
         { $match: withoutCurrent ? { 'current.0': { $exists: false } } : { 'current.0.status': filters.cardStatus } }
@@ -126,7 +126,7 @@ module.exports.list = async (req, res) => {
       ({ rows: customers, pagination } = await findPage(Customer, filter, req.query, projection));
       if (customers.length) {
         const cards = await Card.find(ownerCards({ $in: customers.map(customer => String(customer._id)) }))
-          .where({ isCurrent: true }).select('ownerId status').lean();
+          .where({ isCurrent: true }).select('ownerId status lockSource').lean();
         const byOwner = new Map(cards.map(card => [card.ownerId, card]));
         for (const customer of customers) customer.card = byOwner.get(String(customer._id));
       }
@@ -199,7 +199,7 @@ async function customerHistory(tab, customer, query, canReadTrash) {
     $or: [{ deleted: { $ne: true } }, { deleted: true, adminVisibleAfterRestore: true }]
   }])] };
   if (tab === 'orders') return findPage(Order, orderScope, query, historyOrderFields);
-  if (tab === 'cards') return findPage(Card, ownerCards(owner), query, 'cardId status isCurrent createdAt issuedAt activatedAt revokedAt');
+  if (tab === 'cards') return findPage(Card, ownerCards(owner), query, 'cardId status lockSource isCurrent createdAt issuedAt activatedAt revokedAt');
   if (tab === 'wallet') {
     return aggregatePage(Card, [
       ...ownedLedger(owner),
@@ -234,7 +234,7 @@ module.exports.detail = async (req, res) => {
   const owner = String(customer._id);
   const canReadCard = req.permissions.includes('card-view');
   const current = tab === 'profile'
-    ? await Card.findOne({ ...ownerCards(owner), isCurrent: true }).select(canReadCard ? 'cardId status balance' : 'status').lean()
+    ? await Card.findOne({ ...ownerCards(owner), isCurrent: true }).select(canReadCard ? 'cardId status lockSource balance' : 'status lockSource').lean()
     : null;
   const snapshot = tab === 'profile' && canReadCard ? await walletSnapshot(owner, current?.cardId) : null;
   const history = tab === 'profile' ? null : await customerHistory(tab, customer, req.query, req.permissions.includes('order-trash'));
