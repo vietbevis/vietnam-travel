@@ -30,8 +30,7 @@ if (loginForm) {
         if (info.state !== 2 || info.cardType !== 2) throw new Error('Thẻ nhân viên không hợp lệ hoặc đã bị khoá/thu hồi.');
         let pin, newPin, confirmation;
         try {
-          pin = await client.askPin(info.mustChangePin ? 'Nhập PIN ban đầu của thẻ nhân viên' : 'Nhập PIN thẻ nhân viên');
-          await client.verifyPin(pin);
+          pin = await client.askVerifyPin(info.mustChangePin ? 'Nhập PIN ban đầu của thẻ nhân viên' : 'Nhập PIN thẻ nhân viên');
           if (info.mustChangePin) {
             const shared = window.CardShared;
             const weakHint = 'PIN quá yếu (không dùng 6 số giống nhau, dãy số liên tiếp hoặc ngày sinh DDMMYY). Vui lòng nhập mã khác.';
@@ -50,8 +49,7 @@ if (loginForm) {
               // Sau khi đổi mới đọc được hồ sơ: kiểm lại PIN vừa chọn không trùng ngày sinh.
               if (dob === undefined) dob = (await client.readProfile()).dob;
               if (!shared || !shared.isWeakPin(newPin, dob)) break;
-              pin = await client.askPin('PIN vừa chọn trùng ngày sinh. Nhập PIN hiện tại để đổi lại');
-              await client.verifyPin(pin);
+              pin = await client.askVerifyPin('PIN vừa chọn trùng ngày sinh. Nhập PIN hiện tại để đổi lại');
               newPin = ''; confirmation = '';
             }
           }

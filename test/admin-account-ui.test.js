@@ -4,6 +4,7 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const source=fs.readFileSync('public/admin/assets/js/account.js','utf8');
 function fixture(client){
+  client.askVerifyPin=async function(title,o){const p=await this.askPin(title,o);await this.verifyPin(p);return p;};
   let submit,requested=0;const status={textContent:''},button={disabled:false};
   const form={email:{value:'staff@example.com'},password:{value:'Password1!'},rememberPassword:{checked:true},checkValidity:()=>true,reportValidity(){},querySelector:()=>button,addEventListener:(event,fn)=>{if(event==='submit')submit=fn;}};
   const window={location:{href:''},cardClient:client,CardShared:require('../public/assets/js/card/card-shared')};

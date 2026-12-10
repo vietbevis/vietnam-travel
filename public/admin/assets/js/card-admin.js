@@ -178,7 +178,7 @@
       const info=await client.openSession();
       if(info.state!==S.STATE.ACTIVE||info.cardType!==2)throw new Error('Hãy cắm thẻ nhân viên đang hoạt động của tài khoản hiện tại để xác thực lại.');
       let pin;
-      try{pin=await client.askPin('Nhập PIN thẻ nhân viên để xác thực thao tác');await client.verifyPin(pin);}finally{pin='';}
+      try{pin=await client.askVerifyPin('Nhập PIN thẻ nhân viên để xác thực thao tác');}finally{pin='';}
       const proof=await client.authenticate({challengeUrl:base+'/step-up/challenge',verifyUrl:base+'/step-up/verify'});
       if(proof.code!=='success')throw new Error('Không thể xác thực thẻ nhân viên.');
       if(options.signal?.aborted)throw new Error('Yêu cầu đã bị hủy.');
@@ -213,7 +213,7 @@
     await options.onStepUp?.();
     const base=options.base||'/admin/card',info=await client.openSession({sync:false});
     if(info.state!==S.STATE.ACTIVE||info.cardType!==2)throw new Error('Hãy cắm thẻ nhân viên đang hoạt động của tài khoản hiện tại để xác thực lại.');
-    let pin;try{pin=await client.askPin('Nhập PIN thẻ nhân viên để xác thực thao tác');await client.verifyPin(pin);}finally{pin='';}
+    let pin;try{pin=await client.askVerifyPin('Nhập PIN thẻ nhân viên để xác thực thao tác');}finally{pin='';}
     const proof=await client.authenticate({challengeUrl:base+'/step-up/challenge',verifyUrl:base+'/step-up/verify'});
     if(proof.code!=='success')throw new Error('Không thể xác thực thẻ nhân viên.');
   }
@@ -227,7 +227,7 @@
     const client=options.client||root.cardClient,base=options.base||'/admin/card';
     const card=await client.openSession({expectedCardId:body.cardId,sync:false});
     if(card.state!==S.STATE.ACTIVE||card.cardType!==1||card.cardId!==body.cardId.toUpperCase())throw new Error('Hãy cắm đúng thẻ khách đang hoạt động.');
-    let pin;try{pin=await client.askPin('Khách nhập PIN để sửa hồ sơ / ảnh');await client.verifyPin(pin);}finally{pin='';}
+    let pin;try{pin=await client.askVerifyPin('Khách nhập PIN để sửa hồ sơ / ảnh');}finally{pin='';}
     const bytes=body.photo?(body.photo instanceof Uint8Array?body.photo:await preparePhoto(body.photo)):undefined;
     const prepared=await operationPost('/profile/build',{cardId:body.cardId,...(body.fields?{fields:body.fields}:{}),...(bytes?{photoBase64:base64(bytes)}:{})},options);
     const result={profile:'not-requested',photo:'not-requested'};
@@ -252,11 +252,9 @@
     let pin;
     try {
       options.signal?.throwIfAborted();
-      pin=await client.askPin('Khách nhập PIN để đọc thẻ');
-      options.signal?.throwIfAborted();
-      await client.assertCard(cardId);
-      try { await client.verifyPin(pin); }
+      try { pin=await client.askVerifyPin('Khách nhập PIN để đọc thẻ',{beforeVerify:()=>client.assertCard(cardId)}); }
       catch(error) {
+        if(error&&error.code==='PIN_CANCELLED')throw error;
         try {
           const current=await client.assertCard(cardId);
           options.signal?.throwIfAborted();
@@ -491,10 +489,7 @@
     let pin;
     try {
       options.signal?.throwIfAborted();
-      pin=await client.askPin('Khách nhập PIN thẻ để check-in');
-      options.signal?.throwIfAborted();
-      await client.assertCard(info.cardId);
-      await client.verifyPin(pin);
+      pin=await client.askVerifyPin('Khách nhập PIN thẻ để check-in',{beforeVerify:()=>client.assertCard(info.cardId)});
     } finally { pin=''; }
     // Giữ bước đồng bộ hiện tại, sau khi khách đã nhập PIN. SELECT lại sẽ đóng phiên PIN.
     options.signal?.throwIfAborted();

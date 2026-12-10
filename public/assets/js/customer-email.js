@@ -53,8 +53,8 @@
     const email = startForm.elements.email.value.trim();
     const info = await client.openSession({ expectedCardId: cardId, sync: false });
     if (info.cardType !== 1 || info.state !== 2 || info.mustChangePin) throw new Error('CARD_UNAVAILABLE');
-    let pin = await client.askPin('Nhập PIN để đổi email');
-    try { await client.verifyPin(pin); }
+    let pin;
+    try { pin = await client.askVerifyPin('Nhập PIN để đổi email'); }
     finally { pin = ''; }
     const body = { email };
     const result = await client.authenticate({ challengeUrl: endpoint + 'challenge', verifyUrl: endpoint + 'verify',

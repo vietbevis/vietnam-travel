@@ -280,7 +280,7 @@ class Element {
   showModal() { this.open = true; }
   close() { this.open = false; setTimeout(() => this.emit('close'), 0); }
 }
-function browser() {
+function browser(handler) {
   const modal = new Element(), form = new Element(), input = new Element(), cancel = new Element(), title = new Element(), status = new Element(), previous = new Element();
   modal.querySelector = selector => ({ form, '[card-pin-input]': input, '[card-pin-cancel]': cancel, '[card-pin-title]': title, '[card-pin-status]': status })[selector];
   const page = new Element();
@@ -293,7 +293,7 @@ function browser() {
   page.URL = context.URL;
   page.location = { origin };
   let fetchCount = 0;
-  page.fetch = async () => { fetchCount++; return agent(); };
+  page.fetch = async (url, options) => { fetchCount++; return handler ? handler(url, options) : agent(); };
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/assets/js/card/card-shared.js'), 'utf8'), context);
   const file = path.join(__dirname, '../public/assets/js/card/card-client.js');
   assert.ok(fs.existsSync(file), 'browser UMD script must exist');
@@ -495,4 +495,65 @@ test('PIN failure that locks the card runs one more sync and rethrows the origin
   const { client, calls } = make(() => agent('', '63C3'));
   await assert.rejects(client.verifyPin('135790'), error => error.sw === '63C3');
   assert.equal(calls.filter(c => c.url.endsWith('/next')).length, 0);
+});
+
+// PIN modal có kiểm tra trên thẻ: sai PIN còn lượt giữ modal mở, lỗi khác đóng modal.
+function pinBrowser(sws) {
+  const verifies = [];
+  const b = browser((url, options) => {
+    if (!url.endsWith('/v1/transmit')) return response({ code: 'success' });
+    verifies.push(JSON.parse(options.body).apdus[0]);
+    return agent('', sws.shift() || '9000');
+  });
+  return { ...b, verifies };
+}
+const tick = () => new Promise(resolve => setTimeout(resolve, 5));
+test('askVerifyPin keeps the modal open on wrong PIN with remaining tries, then closes on the right PIN', async () => {
+  const b = pinBrowser(['63C3', '9000']);
+  const promise = b.page.cardClient.askVerifyPin('Xác thực');
+  b.input.value = '135790'; b.form.emit('submit');
+  assert.equal(b.status.textContent, 'Đang kiểm tra PIN…'); assert.equal(b.input.disabled, true); assert.equal(b.cancel.disabled, true);
+  await tick();
+  assert.equal(b.modal.open, true); assert.equal(b.status.textContent, 'Sai mã PIN, còn 3 lần thử');
+  assert.equal(b.input.value, ''); assert.equal(b.input.disabled, false); assert.equal(b.cancel.disabled, false); assert.equal(b.input.focused, true);
+  b.input.value = '246809'; b.form.emit('submit');
+  assert.equal(await promise, '246809'); assert.equal(b.modal.open, false); assert.equal(b.verifies.length, 2);
+  // Modal dùng chung: sau khi đóng phải mở khoá lại cho lần hỏi PIN sau.
+  assert.equal(b.input.disabled, false); assert.equal(b.cancel.disabled, false);
+});
+test('askVerifyPin closes and rejects on a locked card (63C0) or other errors', async () => {
+  for (const sw of ['63C0', '6983']) {
+    const b = pinBrowser([sw]);
+    const promise = b.page.cardClient.askVerifyPin('Xác thực');
+    b.input.value = '135790'; b.form.emit('submit');
+    await assert.rejects(promise, error => error.sw === sw);
+    assert.equal(b.modal.open, false); assert.equal(b.input.value, ''); assert.equal(b.input.disabled, false);
+  }
+});
+test('askVerifyPin ignores cancel and Escape while checking, and a late result after dispose is ignored', async () => {
+  let release;
+  const b = browser((url, options) => url.endsWith('/v1/transmit') ? new Promise(resolve => { release = () => resolve(agent('', '9000')); }) : response({ code: 'success' }));
+  const promise = b.page.cardClient.askVerifyPin('Xác thực');
+  b.input.value = '135790'; b.form.emit('submit');
+  await tick();
+  b.cancel.emit('click'); assert.equal(b.modal.emit('cancel'), true);
+  assert.equal(b.modal.open, true);
+  release();
+  assert.equal(await promise, '135790'); assert.equal(b.modal.open, false);
+  let late;
+  const second = browser(url => url.endsWith('/v1/transmit') ? new Promise(resolve => { late = () => resolve(agent('', '9000')); }) : response({ code: 'success' }));
+  const pending = second.page.cardClient.askVerifyPin('Xác thực').then(() => 'resolved', error => error.code);
+  second.input.value = '135790'; second.form.emit('submit');
+  await tick();
+  second.page.cardClient.dispose();
+  assert.equal(await pending, 'PIN_CANCELLED');
+  late(); await tick();
+});
+test('askVerifyPin with an injected askPin verifies exactly once without a retry loop', async () => {
+  const { client, calls } = make(() => agent(), { askPin: async () => '135790' });
+  assert.equal(await client.askVerifyPin('PIN'), '135790');
+  assert.equal(calls.filter(call => call.url.endsWith('/v1/transmit')).length, 1);
+  const wrong = make(() => agent('', '63C2'), { askPin: async () => '135790' });
+  await assert.rejects(wrong.client.askVerifyPin('PIN'), error => error.sw === '63C2');
+  assert.equal(wrong.calls.filter(call => call.url.endsWith('/v1/transmit')).length, 1);
 });

@@ -28,13 +28,13 @@ test('card status permits only lock unlock and terminal revoke edges',()=>{
 // Bắt retry vô hạn hoặc gửi PIN lên server thay vì proof qua CardClient.
 test('status flow authenticates staff card on expired step-up and retries the identical action once',async()=>{
   const body={cardId:'11'.repeat(16),action:'revoke',reason:'Mất thẻ',refunded:true},events=[],requests=[];
-  const client={openSession:async()=>{events.push('open');return {state:2,cardType:2};},askPin:async()=>{events.push('pin');return '582046';},verifyPin:async pin=>{assert.equal(pin,'582046');events.push('verify-pin');},authenticate:async urls=>{assert.deepEqual(urls,{challengeUrl:'/admin/card/step-up/challenge',verifyUrl:'/admin/card/step-up/verify'});events.push('auth');return {code:'success'};}};
+  const client={openSession:async()=>{events.push('open');return {state:2,cardType:2};},askVerifyPin:async function(title,o){const p=await this.askPin(title,o);await o?.beforeVerify?.();await this.verifyPin(p);return p;},askPin:async()=>{events.push('pin');return '582046';},verifyPin:async pin=>{assert.equal(pin,'582046');events.push('verify-pin');},authenticate:async urls=>{assert.deepEqual(urls,{challengeUrl:'/admin/card/step-up/challenge',verifyUrl:'/admin/card/step-up/verify'});events.push('auth');return {code:'success'};}};
   const result=await browser.statusFlow(body,{client,fetch:async(url,options)=>{assert.equal(url,'/admin/card/status');requests.push(JSON.parse(options.body));events.push('post');return {ok:requests.length===2,json:async()=>requests.length===1?{code:'step-up-required'}:{code:'success',status:'revoked'}};}});
   assert.equal(result.status,'revoked');assert.deepEqual(requests,[body,body]);assert.deepEqual(events,['post','open','pin','verify-pin','auth','post']);
 });
 test('status flow stops after one renewed step-up and refuses a locked staff card',async()=>{
   let attempts=0;
-  const options={fetch:async()=>{attempts++;return {ok:false,json:async()=>({code:'step-up-required',message:'Hết hạn'})};},client:{openSession:async()=>({state:2,cardType:2}),askPin:async()=>'582046',verifyPin:async()=>{},authenticate:async()=>({code:'success'})}};
+  const options={fetch:async()=>{attempts++;return {ok:false,json:async()=>({code:'step-up-required',message:'Hết hạn'})};},client:{openSession:async()=>({state:2,cardType:2}),askVerifyPin:async function(title,o){const p=await this.askPin(title,o);await o?.beforeVerify?.();await this.verifyPin(p);return p;},askPin:async()=>'582046',verifyPin:async()=>{},authenticate:async()=>({code:'success'})}};
   await assert.rejects(browser.statusFlow({action:'revoke'},options));assert.equal(attempts,2);
   options.client.openSession=async()=>({state:3,cardType:2});attempts=0;
   await assert.rejects(browser.statusFlow({action:'revoke'},options),/nhân viên/);assert.equal(attempts,1);

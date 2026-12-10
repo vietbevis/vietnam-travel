@@ -4,7 +4,7 @@ const id='A0'.repeat(16);
 function client(calls,extra={}) {
   return{
     openSession:async opts=>{calls.push(['open',opts]);return{cardId:id,cardType:1,state:2,mustChangePin:false};},
-    askPin:async()=>'582046',
+    askVerifyPin:async function(title,o){const p=await this.askPin(title,o);await o?.beforeVerify?.();await this.verifyPin(p);return p;},askPin:async()=>'582046',
     verifyPin:async()=>calls.push(['verify']),
     readProfile:async()=>{calls.push(['profile']);return{fullName:'Khách A',phone:'0901111111',idNumber:'123',dob:'19900102'};},
     runSignedOp:async opts=>{calls.push(['signed',opts]);return{ok:true};},

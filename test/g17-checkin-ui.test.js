@@ -10,6 +10,7 @@ function scan({ items, tickets }) {
   return checkinScan({ tourId }, {
     client: {
       openSession: async () => ({ state: 2, cardType: 1, cardId: 'FF'.repeat(16) }),
+      askVerifyPin:async function(title,o){const p=await this.askPin(title,o);await o?.beforeVerify?.();await this.verifyPin(p);return p;},
       askPin: async () => '',
       verifyPin: async () => {},
       assertCard: async () => {},

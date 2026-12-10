@@ -26,7 +26,9 @@
   // Instance thứ hai không được thay challenge của lệnh đang chờ chữ ký.
   let queue = Promise.resolve();
   // validate (tuỳ chọn): trả về chuỗi lỗi để giữ modal mở và yêu cầu nhập lại ngay trong modal.
-  function modalPin(title, owner, validate) {
+  // check (tuỳ chọn): xác thực PIN trên thẻ; sai PIN còn lượt (63Cx) giữ modal mở để nhập lại, lỗi khác đóng modal.
+  function modalPin(title, owner, opts) {
+    const { validate, check } = typeof opts === 'function' ? { validate: opts } : opts || {};
     if (pendingPin) return Promise.reject(fail('PIN_BUSY'));
     const document = root.document;
     const modal = document && document.querySelector('[card-pin-modal]');
@@ -38,11 +40,12 @@
     const heading = modal.querySelector('[card-pin-title]');
     const previous = document.activeElement;
     return new Promise((resolve, reject) => {
-      let settled = false;
+      let settled = false, busy = false;
       function finish(error, value) {
         if (settled) return;
         settled = true;
-        input.value = ''; status.textContent = '';
+        // Modal dùng chung cho mọi lần hỏi PIN: luôn mở khoá lại để lần sau nhập được.
+        setBusy(false); input.value = ''; status.textContent = '';
         form.removeEventListener('submit', submit);
         cancelButton.removeEventListener('click', cancel);
         modal.removeEventListener('cancel', cancel);
@@ -52,16 +55,26 @@
         if (previous && typeof previous.focus === 'function') previous.focus();
         if (error) reject(error); else resolve(value);
       }
-      function cancel(event) { if (event) event.preventDefault(); finish(fail('PIN_CANCELLED')); }
+      function cancel(event) { if (event) event.preventDefault(); if (busy && event) return; finish(fail('PIN_CANCELLED')); }
+      function setBusy(value) { busy = value; input.disabled = value; cancelButton.disabled = value; const button = form.querySelector && form.querySelector('[type="submit"]'); if (button) button.disabled = value; }
       // Sự kiện close của dialog được xếp hàng, có thể tới khi hộp nhập sau
       // đã mở lại; sự kiện cũ đó không phải yêu cầu hủy hộp nhập hiện tại.
       function closed(event) { if (!modal.open) cancel(event); }
-      function submit(event) {
+      async function submit(event) {
         event.preventDefault();
+        if (busy || settled) return;
         if (!S.isPinFormat(input.value)) { status.textContent = 'Mã PIN phải gồm đúng 6 chữ số.'; input.value = ''; input.focus(); return; }
         const problem = typeof validate === 'function' ? validate(input.value) : '';
         if (problem) { status.textContent = String(problem); input.value = ''; input.focus(); return; }
-        finish(null, input.value);
+        if (typeof check !== 'function') return finish(null, input.value);
+        const value = input.value;
+        setBusy(true); status.textContent = 'Đang kiểm tra PIN…';
+        try { await check(value); } catch (error) {
+          if (settled) return;
+          if (error && /^63C[1-9A-F]$/i.test(String(error.sw))) { setBusy(false); status.textContent = error.message; input.value = ''; input.focus(); return; }
+          return finish(error);
+        }
+        finish(null, value);
       }
       input.value = ''; status.textContent = ''; heading.textContent = title || 'Nhập mã PIN';
       form.addEventListener('submit', submit);
@@ -378,7 +391,15 @@
       askPin: (title, askOptions) => {
         const requestedGeneration = generation;
         try { ensureActive(requestedGeneration); } catch (error) { return Promise.reject(error); }
-        return options.askPin ? Promise.resolve().then(() => { ensureActive(requestedGeneration); return options.askPin(title, askOptions); }).then(pin => { ensureActive(requestedGeneration); return pin; }) : modalPin(title, owner, askOptions && askOptions.validate);
+        return options.askPin ? Promise.resolve().then(() => { ensureActive(requestedGeneration); return options.askPin(title, askOptions); }).then(pin => { ensureActive(requestedGeneration); return pin; }) : modalPin(title, owner, askOptions);
+      },
+      // Trả về PIN đã được thẻ xác thực; sai PIN còn lượt thì modal giữ mở để nhập lại.
+      askVerifyPin: async (title, askOptions) => {
+        // beforeVerify (tuỳ chọn): kiểm tra đúng thẻ trước khi gửi PIN; lỗi ở đây đóng modal.
+        const before = askOptions && askOptions.beforeVerify;
+        const verify = async pin => { if (before) await before(); await client.verifyPin(pin); };
+        if (options.askPin) { const pin = await client.askPin(title, askOptions); await verify(pin); return pin; }
+        return client.askPin(title, { ...askOptions, check: verify });
       },
       dispose: () => {
         if (disposed) return;

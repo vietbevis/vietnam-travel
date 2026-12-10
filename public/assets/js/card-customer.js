@@ -13,13 +13,13 @@
     if(info.state!==2)invalid('Trạng thái thẻ không hợp lệ.');
     if(cardId&&info.cardId!==cardId.toUpperCase())invalid('Đang cắm thẻ khác. Vui lòng cắm đúng thẻ của bạn.');
   }
-  async function pin(client,title){let value=await client.askPin(title);try{await client.verifyPin(value);}finally{value='';}}
+  async function pin(client,title){let value;try{value=await client.askVerifyPin(title);}finally{value='';}}
   async function change(client,dob,initial=false){
     let title='Nhập PIN hiện tại';
     for(;;){
       let oldPin='',newPin='',confirm='';
       try{
-        oldPin=await client.askPin(title);await client.verifyPin(oldPin);
+        oldPin=await client.askVerifyPin(title);
         if(dob===undefined){
           try{dob=(await client.readProfile()).dob;}
           catch(error){if(!initial||error?.sw!=='6985')throw error;}
@@ -45,7 +45,7 @@
     else{
       let currentPin='';
       try{
-        currentPin=await client.askPin('Nhập PIN để đăng nhập');await client.verifyPin(currentPin);
+        currentPin=await client.askVerifyPin('Nhập PIN để đăng nhập');
         const dob=(await client.readProfile()).dob;
         // Cũng kiểm lại ở lần đăng nhập thường để lần đổi PIN ban đầu bị
         // ngắt sau CHANGE_PIN không biến mã yếu thành quyền đăng nhập web.

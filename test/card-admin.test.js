@@ -10,7 +10,7 @@ test('card read checks identity around PIN and reads portrait, PIN info and bala
   const info={cardId,state:2,cardType:1,triesRemaining:5,mustChangePin:false};
   const client={
     openSession:async settings=>{calls.push(['open',settings]);return info;},
-    askPin:async()=>{calls.push(['ask']);return '715043';},
+    askVerifyPin:async function(title,o){const p=await this.askPin(title,o);await o?.beforeVerify?.();await this.verifyPin(p);return p;},askPin:async()=>{calls.push(['ask']);return '715043';},
     assertCard:async id=>{calls.push(['identity',id]);return info;},
     verifyPin:async pin=>{assert.equal(pin,'715043');calls.push(['verify']);},
     readPhotoUrl:async()=>{calls.push(['photo']);return 'blob:chip-portrait';},
@@ -145,7 +145,7 @@ test('checkin scan reads photo profile tickets then looks up and flags tickets p
   const calls=[],tourId='0123456789abcdef01234567',forbidden=false;
   const client={
     openSession:async s=>{calls.push(['open',s.sync]);return {state:2,cardType:1,cardId:'11'.repeat(16).toUpperCase(),...(forbidden?{requiresAuth:true}:{})};},
-    askPin:async()=>'715043',verifyPin:async()=>calls.push(['pin']),assertCard:async()=>calls.push(['identity']),
+    askVerifyPin:async function(title,o){const p=await this.askPin(title,o);await o?.beforeVerify?.();await this.verifyPin(p);return p;},askPin:async()=>'715043',verifyPin:async()=>calls.push(['pin']),assertCard:async()=>calls.push(['identity']),
     readPhotoUrl:async()=>{calls.push(['photo']);return 'blob:x';},readProfile:async()=>({fullName:'A'}),
     readTickets:async()=>[{status:1,orderCode:'OD0000000001',tourId:tourId.toUpperCase(),departure:'20261215',pax:3},{status:2,orderCode:'OD0000000002',tourId:tourId.toUpperCase(),departure:'20261215',pax:1}]
   };
@@ -173,7 +173,7 @@ test('checkin use posts then runs the signed op against the admin op endpoints a
 });
 test('checkin scan keeps going and shows a notice when sync stops at a step the admin may not sign',async()=>{
   const tourId='0123456789abcdef01234567';
-  const client={openSession:async()=>({state:2,cardType:1,cardId:'11'.repeat(16).toUpperCase(),requiresAuth:true}),askPin:async()=>'715043',verifyPin:async()=>{},assertCard:async()=>{},readPhotoUrl:async()=>'blob:x',readProfile:async()=>({}),readTickets:async()=>[]};
+  const client={openSession:async()=>({state:2,cardType:1,cardId:'11'.repeat(16).toUpperCase(),requiresAuth:true}),askVerifyPin:async function(title,o){const p=await this.askPin(title,o);await o?.beforeVerify?.();await this.verifyPin(p);return p;},askPin:async()=>'715043',verifyPin:async()=>{},assertCard:async()=>{},readPhotoUrl:async()=>'blob:x',readProfile:async()=>({}),readTickets:async()=>[]};
   const fetch=async()=>({ok:true,json:async()=>({code:'success',customer:{},items:[]})});
   const result=await admin.checkinScan({tourId},{client,fetch});
   assert.match(result.syncNotice,/đồng bộ ở quầy/);
@@ -183,6 +183,7 @@ test('checkin avoids sync and PIN submission if the PIN modal was canceled or th
   const calls=[];
   const client={
     openSession:async settings=>{calls.push(settings);return {state:2,cardType:1,cardId:'11'.repeat(16)};},
+    askVerifyPin:async function(title,o){const p=await this.askPin(title,o);await o?.beforeVerify?.();await this.verifyPin(p);return p;},
     verifyPin:async()=>assert.fail('PIN must not go to another card'),
     assertCard:async()=>{throw new Error('Thẻ khác');}
   };
