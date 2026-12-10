@@ -62,9 +62,9 @@ block main
                   div
                     span.badge(class=item.staffCard.status === 'active' ? 'badge-green' : 'badge-orange')= labels[item.staffCard.status]
                   if permissions.includes('card-view')
-                    a(href=`/${pathAdmin}/card/detail/${item.staffCard.cardId}`)= item.staffCard.cardId
+                    a(href=`/${pathAdmin}/card/detail/${item.staffCard.cardId}`)= formatCardId(item.staffCard.cardId)
                   else
-                    span= item.staffCard.cardId
+                    span= formatCardId(item.staffCard.cardId)
                 else
                   span Chưa từng phát hành
               td

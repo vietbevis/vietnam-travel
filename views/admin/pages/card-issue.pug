@@ -10,7 +10,7 @@ block main
     if replaceSource
       .ca-banner
         i.fa-solid.fa-rotate
-        p(data-card-replacement-source style="margin:0") Cấp lại từ #{replaceSource.cardId}. Chủ thẻ và loại thẻ được cố định từ server. Số dư cũ chỉ chuyển khi hoàn tất; thẻ mới cần đổi PIN trước khi đồng bộ tiền / vé.
+        p(data-card-replacement-source style="margin:0") Cấp lại từ #{formatCardId(replaceSource.cardId)}. Chủ thẻ và loại thẻ được cố định từ server. Số dư cũ chỉ chuyển khi hoàn tất; thẻ mới cần đổi PIN trước khi đồng bộ tiền / vé.
     if replaceSource
       .ca-card(data-issue-renew-panel hidden)
         p Cắm thẻ nhân viên của tài khoản hiện tại để xác thực, sau đó đổi sang thẻ trắng và tiếp tục yêu cầu đang mở.

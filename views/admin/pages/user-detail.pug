@@ -85,7 +85,7 @@ block main
             +customerField('Thẻ hiện hành trên hệ thống')
               +customerCardStatus(current && current.status, current && current.lockSource)
               if current && canReadCard
-                a.customer-card-id(href=`/${pathAdmin}/card/detail/${current.cardId}`)= current.cardId
+                a.customer-card-id(href=`/${pathAdmin}/card/detail/${current.cardId}`)= formatCardId(current.cardId)
           if !current && customer.customerKind !== 'guest' && permissions.includes('card-issue')
             a.ca-btn(href=`/${pathAdmin}/card/issue?customerId=${owner}`) Phát hành thẻ
           if customer.customerKind === 'guest' && permissions.includes('customer-enroll')
@@ -228,7 +228,7 @@ block main
                   tr
                     td
                       .customer-history-reference
-                        a.customer-ledger-code(href=`/${pathAdmin}/card/detail/${row.cardId}`)= row.cardId
+                        a.customer-ledger-code(href=`/${pathAdmin}/card/detail/${row.cardId}`)= formatCardId(row.cardId)
                         if row.isCurrent
                           +historyBadge('Hiện hành', 'blue')
                     td

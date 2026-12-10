@@ -116,5 +116,34 @@
     return typeof dob === 'string' && /^\d{8}$/.test(dob) && pin === dob.slice(6, 8) + dob.slice(4, 6) + dob.slice(2, 4);
   }
 
-  return { CLA, AID_HEX, INS, STATE, TARGET, CHUNK, PROFILE_MAX, PHOTO_MAX, toHex, fromHex, apdu, swMessage, lockMessage, PIN_LOCKED_MESSAGE, SAME_PIN_MESSAGE, encodeProfile, decodeProfile, isPinFormat, isWeakPin };
+  function luhnDigit(digits15) {
+    if (typeof digits15 !== 'string' || !/^\d+$/.test(digits15)) throw new Error('Chuỗi số không hợp lệ');
+    let sum = 0;
+    for (let i = digits15.length - 1, double = true; i >= 0; i--, double = !double) {
+      let d = digits15.charCodeAt(i) - 48;
+      if (double) { d *= 2; if (d > 9) d -= 9; }
+      sum += d;
+    }
+    return String((10 - sum % 10) % 10);
+  }
+  function isValidPan(pan16) { return typeof pan16 === 'string' && /^\d{16}$/.test(pan16) && luhnDigit(pan16.slice(0, 15)) === pan16[15]; }
+  function cardIdFromPan(pan) {
+    if (!isValidPan(pan)) throw new Error('Số thẻ không hợp lệ');
+    return pan + 'F'.repeat(16);
+  }
+  function panFromCardId(hex) {
+    if (typeof hex !== 'string') return null;
+    const m = /^(\d{16})F{16}$/.exec(hex.toUpperCase());
+    return m && isValidPan(m[1]) ? m[1] : null;
+  }
+  function formatCardId(hex) {
+    const pan = panFromCardId(hex);
+    return pan ? pan.replace(/(\d{4})(?=\d)/g, '$1 ') : hex;
+  }
+  function cardIdSearchDigits(keyword) {
+    const digits = typeof keyword === 'string' ? keyword.replace(/[\s-]/g, '') : '';
+    return /^\d{1,16}$/.test(digits) ? digits : '';
+  }
+
+  return { luhnDigit, isValidPan, cardIdFromPan, panFromCardId, formatCardId, cardIdSearchDigits, CLA, AID_HEX, INS, STATE, TARGET, CHUNK, PROFILE_MAX, PHOTO_MAX, toHex, fromHex, apdu, swMessage, lockMessage, PIN_LOCKED_MESSAGE, SAME_PIN_MESSAGE, encodeProfile, decodeProfile, isPinFormat, isWeakPin };
 }));

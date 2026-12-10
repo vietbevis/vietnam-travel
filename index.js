@@ -32,6 +32,7 @@ app.use(express.static(path.join(__dirname, "public")));
 app.locals.pathAdmin = variableConfig.pathAdmin;
 app.locals.settingWebsiteInfo = {};
 app.locals.cardAgentUrl = process.env.CARD_AGENT_URL;
+app.locals.formatCardId = require('./public/assets/js/card/card-shared').formatCardId;
 const tinyCloudKey = process.env.TINYMCE_API_KEY || '';
 app.locals.tinyMceSrc = /^[A-Za-z0-9_-]{12,128}$/.test(tinyCloudKey) && tinyCloudKey !== 'your_tiny_cloud_api_key'
   ? 'https://cdn.tiny.cloud/1/' + tinyCloudKey + '/tinymce/8/tinymce.min.js'

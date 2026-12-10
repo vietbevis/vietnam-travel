@@ -39,7 +39,7 @@ block main
           each card in cards
             tr(data-card-row)
               td
-                a.ca-code(href=`/${pathAdmin}/card/detail/${card.cardId}?list=${encodeURIComponent(listQuery)}`)= card.cardId
+                a.ca-code(href=`/${pathAdmin}/card/detail/${card.cardId}?list=${encodeURIComponent(listQuery)}`)= formatCardId(card.cardId)
               td #{card.owner && card.owner.fullName || 'Không còn thông tin chủ thẻ'}
               td= card.cardType==='customer'?'Khách hàng':'Nhân viên'
               td

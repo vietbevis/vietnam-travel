@@ -17,7 +17,7 @@ block main
         .ca-card-identity-body
           dl.ca-dl
             dt Mã thẻ
-            dd= card.cardId
+            dd= formatCardId(card.cardId)
             dt Loại thẻ
             dd= card.cardType==='customer'?'Khách hàng':'Nhân viên'
             dt Trạng thái server
@@ -33,7 +33,7 @@ block main
             each related in replacements
               dt= related.cardId===card.replaceOf ? 'Thẻ trước' : 'Thẻ cấp lại'
               dd
-                a(href=`/${pathAdmin}/card/detail/${related.cardId}`)= related.cardId
+                a(href=`/${pathAdmin}/card/detail/${related.cardId}`)= formatCardId(related.cardId)
                 |  · #{statusNames[related.status]}
             dt Chủ thẻ
             dd= card.owner && card.owner.fullName || 'Không còn thông tin chủ thẻ'

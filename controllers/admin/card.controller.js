@@ -17,6 +17,7 @@ const Request=require('../../models/card-issuance-request.model');
 const {lockAccount}=require('../../helpers/admin-write-lock.helper');
 const E=require('../../helpers/card-op.helper');
 const C=require('../../helpers/card-crypto.helper');
+const {generateCardId}=require('../../helpers/card-number.helper');
 const A=require('../../helpers/card-apdu.helper');
 const S=require('../../public/assets/js/card/card-shared');
 const cloud=require('../../helpers/cloudinary.helper');
@@ -239,7 +240,7 @@ module.exports.issuePrepare=endpoint('prepare',async(req,res,body)=>{
   const ownerId=String(owner._id);
   await replacement(body,ownerId,null,actorId);
   let profileHex;try{profileHex=profile(owner);}catch{fail('INVALID_PROFILE',400);}
-  const cardId=C.randomHex(16),initialPin=C.generatePin(owner.dob),pinCipher=encryptPin(cardId,initialPin);
+  const cardId=await generateCardId(body.ownerType==='customer'?'customer':'staff'),initialPin=C.generatePin(owner.dob),pinCipher=encryptPin(cardId,initialPin);
   const initApdu=S.apdu(S.INS.INIT,0,0,A.buildInitData({cardIdHex:cardId,cardType:body.ownerType==='customer'?1:2,pin:initialPin,kEscrow:C.deriveEscrowKey(cardId)}));
   try{request=await Request.create({requestId,actorId,digest,ownerId,ownerType:body.ownerType,state:'preparing',expireAt:new Date(Date.now()+300000)});}
   catch(error){if(error.code!==11000)throw error;return res.json(await recoverPrepare(await Request.findOne({requestId}).lean(),actorId,digest));}
@@ -591,10 +592,10 @@ module.exports.list=async(req,res)=>{
     const {status='',cardType='',keyword=''}=Object.fromEntries(params);
     const query={...(status?{status}:{}),...(cardType?{cardType}:{})};
     if(keyword){
-      const regex=new RegExp(escapeRegex(keyword),'i');
+      const regex=new RegExp(escapeRegex(keyword),'i'),digits=S.cardIdSearchDigits(keyword);
       const owner={fullName:nameSearch(keyword),deleted:false};
       const [customers,accounts]=await Promise.all([Customer.distinct('_id',owner),Account.distinct('_id',owner)]);
-      query.$or=[{cardId:regex},{cardType:'customer',ownerId:{$in:customers.map(String)}},{cardType:'staff',ownerId:{$in:accounts.map(String)}}];
+      query.$or=[{cardId:regex},...(digits?[{cardId:new RegExp('^'+digits)}]:[]),{cardType:'customer',ownerId:{$in:customers.map(String)}},{cardType:'staff',ownerId:{$in:accounts.map(String)}}];
     }
     const paging=paginate({page:params.get('page'),pageSize:params.get('pageSize')},await Card.countDocuments(query),20);
     const cards=await Card.find(query).select('cardId cardType ownerId status lockSource isCurrent balance createdAt').sort({createdAt:-1,_id:-1}).skip(paging.skip).limit(paging.limit).lean();

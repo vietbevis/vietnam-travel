@@ -15,7 +15,7 @@ mixin cardAudit(logs, showCard)
           tr(data-card-log-row="")
             td= entry.createdAt ? new Date(entry.createdAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit'}) : 'Không có dữ liệu'
             if showCard
-              td.ca-code= entry.cardId || '—'
+              td.ca-code= entry.cardId ? formatCardId(entry.cardId) : '—'
             td= entry.label
             td
               span= entry.actor

@@ -85,7 +85,7 @@ test('G3.1 customer profile keeps hierarchy, escaping and role-gated markup', ()
     return pug.renderFile('views/admin/pages/user-detail.pug', {
       ...shared, permissions: ['customer-view'], customer, owner, current: { status: 'active', ...(canReadCard ? { cardId: '00000000000000000000000000000310', balance: 2500000 } : {}) },
       canReadCard, snapshot: canReadCard ? { lastChip: null, pending: { credit: 400000, cap: 250000, debit: 123000 }, lateDebit: { amount: 0 } } : null,
-      tab: 'profile', tabs: [{ value: 'profile', label: 'Hồ sơ' }], tier: { label: 'Gold', percent: 5 }, vietnamDate: () => ''
+      tab: 'profile', tabs: [{ value: 'profile', label: 'Hồ sơ' }], tier: { label: 'Gold', percent: 5 }, vietnamDate: () => '', formatCardId: require('../public/assets/js/card/card-shared').formatCardId
     });
   }
   const html = profile(true);

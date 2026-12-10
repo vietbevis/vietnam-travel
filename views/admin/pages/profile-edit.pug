@@ -31,7 +31,7 @@ block main
         if typeof staffCard !== 'undefined' && staffCard
           - const cardLabels = {issuing:'Đang phát hành',active:'Đang hoạt động',locked:'Đang khóa',revoked:'Đã thu hồi',failed:'Phát hành thất bại'}
           div
-            p Mã thẻ: #{staffCard.cardId}
+            p Mã thẻ: #{formatCardId(staffCard.cardId)}
             p Trạng thái: #{cardLabels[staffCard.status] || staffCard.status}
             p= staffCard.isCurrent ? 'Thẻ hiện hành' : 'Thẻ cũ'
             p Ngày phát hành: #{staffCard.issuedAt ? new Date(staffCard.issuedAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'}) : 'Chưa phát hành hoàn tất'}

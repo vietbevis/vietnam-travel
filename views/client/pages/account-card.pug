@@ -20,7 +20,7 @@ block main
               |  #{settingWebsiteInfo.websiteName || 'Vietnam Travel'}
             span.card-tier-badge(class=`card-tier-${tierKey}`) Hạng #{tier.label}
           .card-face-chip(aria-hidden="true")
-          .card-face-id Mã thẻ: #{card.cardId}
+          .card-face-id Mã thẻ: #{formatCardId(card.cardId)}
           .card-face-bottom
             div
               .card-face-label Chủ thẻ
